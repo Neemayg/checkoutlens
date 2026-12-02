@@ -51,4 +51,13 @@ Whole suite: **51 passed** · ruff clean · mypy strict clean (11 files) · hygi
 - Pushes made through the Claude GitHub App did not trigger workflow runs; this run was started manually.
 - Three annotations, one per job: the pinned `actions/checkout`, `actions/setup-python` and `gitleaks/gitleaks-action` target Node.js 20, which GitHub is retiring, so it runs them on Node.js 24. Nothing failed; re-pinning is a separate maintenance change.
 
+### Later runs (3 Dec 2026)
+| Run | ID | Trigger | Commit | Result | Notes |
+|---|---|---|---|---|---|
+| #2 | 46947181421 | push | `62d7836` (Phase 1) | ❌ **Failure**, `secret-scan` only; `python` ✅, `docker-g0` ✅ | See analysis below |
+| #3 | 46947471161 | push | `6a992e7` | ✅ Success (1m 28s) | Same code as run #1 |
+| #4 | 46947545071 | manual | `78621f4` (Node 24 action pins) | ✅ Success (1m 56s), all 3 jobs | **No annotations**: the Node 20 deprecation warnings are gone |
+
+**Run #2 `secret-scan` failure: analysis.** The only annotation was `ERROR: Unexpected exit code [1]` from gitleaks-action v2. In gitleaks-action, exit code 1 is a tool error, while detected leaks are reported as a separate leaks-found outcome. Run #2 was the first `push` event to the then-empty repository, so the action had no previous commit to scan from. Every scan of the same content passed: the full-history scans in runs #1 (`6a992e7`) and #4 (`78621f4`), and the push scan in run #3. Both full-history scans include `62d7836`. **Conclusion (inference, not log-verified):** a one-off tool error on the initial push, not a detected secret. The raw log and the SARIF artifact need a signed-in owner to view; checking them would turn this inference into a fact.
+
 **What this does not establish:** CI covers the test store and the Phase 0 foundations only. The real egress proxy, SSRF protection and proxy-bypass tests are Phase 3 work. Third-party targets remain disabled, and nothing here means CheckoutLens is ready to audit external websites.
