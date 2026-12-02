@@ -3,6 +3,7 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:   # manual "Run workflow" button
 
 # Least privilege: CI only reads the repo. No secrets are used by any job.
 permissions:
