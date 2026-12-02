@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Order summary · PatternLab{% endblock %}
+{% block content %}
+<h1>Order summary</h1>
+<section aria-labelledby="deliver-to">
+  <h2 id="deliver-to">Deliver to</h2>
+  <p>{{ address.name }}<br>{{ address.line1 }}<br>Pincode {{ address.pincode }}<br>{{ address.phone }}</p>
+  <p><a href="/checkout/address">Change address</a></p>
+</section>
+<section aria-labelledby="items">
+  <h2 id="items">Items</h2>
+  {% include "_bill.html" %}
+</section>
+<p><a class="button" href="/payment">Proceed to payment</a></p>
+{% endblock %}

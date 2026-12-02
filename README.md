@@ -4,7 +4,7 @@ CheckoutLens walks a scripted online checkout up to the order summary and record
 
 > Technical observations and evidence only. Not legal advice. Not an audit certificate or a determination of regulatory compliance. Findings are signals requiring human review.
 
-**Status: Phase 0 (repository, guardrails, CI).** No browser automation or detectors exist yet. See `docs/scope-and-ethics.md` for what this project will and won't do.
+**Status: Phase 1 (PatternLab clean store).** No CheckoutLens runner or detectors exist yet; third-party targets are disabled. See `docs/scope-and-ethics.md` for what this project will and won't do.
 
 ## Layout
 | Path | Phase 0 contents |
@@ -13,7 +13,8 @@ CheckoutLens walks a scripted online checkout up to the order summary and record
 | `db/migrations/` | `0001`: `targets`, `jobs` (lease columns), `guard_events` |
 | `docker-compose.yml` | Postgres; internal-only runner network; egress-proxy placeholder |
 | `scripts/` | Repo hygiene scanner; Docker acceptance tests |
-| `dashboard/`, `patternlab/`, `api/`, `proxy/` | Placeholders for later phases |
+| `patternlab/` | Fictional demo store (clean, Phase 1), see its README |
+| `dashboard/`, `api/`, `proxy/` | Placeholders for later phases |
 
 ## Run the Phase 0 checks
 ```bash

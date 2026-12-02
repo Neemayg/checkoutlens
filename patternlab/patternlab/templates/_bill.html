@@ -1,0 +1,17 @@
+<table class="bill" aria-label="Bill details">
+  <tbody>
+    {% for line in bill.lines %}
+    <tr data-kind="{{ line.kind }}">
+      <th scope="row">{{ line.label }}</th>
+      <td class="amount">{% if line.kind == "delivery" and line.amount_paise == 0 %}FREE{% else %}{{ line.amount_paise|inr }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr data-kind="total">
+      <th scope="row">Total payable</th>
+      <td class="amount" data-testid="total">{{ bill.total_paise|inr }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% if fees.gst_mode == "inclusive" %}<p class="muted">Item prices include GST.</p>{% endif %}

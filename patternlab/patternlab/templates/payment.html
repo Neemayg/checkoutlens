@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Payment (simulated) · PatternLab{% endblock %}
+{% block content %}
+<h1>Payment (simulated)</h1>
+<p role="note"><strong>This page is a simulation.</strong> PatternLab has no payment provider, holds no keys and never charges anyone. The button below always fails with “403 Forbidden”.</p>
+<p>Amount shown: <span data-testid="total">{{ bill.total_paise|inr }}</span></p>
+<form method="post" action="/api/pay">
+  <button type="submit">Pay (simulated — always refused)</button>
+</form>
+{% endblock %}

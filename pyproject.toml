@@ -7,7 +7,7 @@ requires-python = ">=3.12"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["worker", "scripts", "tests"]
+src = ["worker", "scripts", "tests", "patternlab"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S"]
@@ -15,14 +15,15 @@ ignore = ["S603", "S607"]  # subprocess use in the hygiene script and tests is i
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]
+"patternlab/tests/**" = ["S101", "S105", "S106"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-mypy_path = "worker"
-files = ["worker/checkoutlens_core", "scripts/check_repo_hygiene.py"]
+mypy_path = "worker:patternlab"
+files = ["worker/checkoutlens_core", "scripts/check_repo_hygiene.py", "patternlab/patternlab"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["worker", "scripts"]
+testpaths = ["tests", "patternlab/tests"]
+pythonpath = ["worker", "scripts", "patternlab"]
 addopts = "-q"

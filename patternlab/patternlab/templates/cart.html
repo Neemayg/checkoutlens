@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Cart · PatternLab{% endblock %}
+{% block content %}
+<h1>Your cart</h1>
+{% if not rows %}
+  <p>Your cart is empty. <a href="/">Continue shopping</a></p>
+{% else %}
+  <ul class="cart-items" aria-label="Cart items">
+    {% for p, q in rows %}
+    <li class="cart-item">
+      <span class="name">{{ p.name }}</span>
+      <span class="unit">{{ p.price_paise|inr }} each</span>
+      <form method="post" action="/cart/update" class="row">
+        <input type="hidden" name="sku" value="{{ p.sku }}">
+        <label for="qty-{{ p.sku }}">Quantity for {{ p.name }}</label>
+        <input id="qty-{{ p.sku }}" name="qty" type="number" min="0" max="10" value="{{ q }}" inputmode="numeric">
+        <button type="submit">Update</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% include "_bill.html" %}
+  {% include "_fee_note.html" %}
+  <p><a class="button" href="/checkout/address">Checkout</a></p>
+{% endif %}
+{% endblock %}

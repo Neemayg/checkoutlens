@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}PatternLab Demo Store{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="demo-banner" role="note">
+    Demo store for testing CheckoutLens. Products are fictional; no order is ever placed and no payment is ever taken.
+  </div>
+  <header class="site-header">
+    <a class="brand" href="/">PatternLab</a>
+    <nav aria-label="Main">
+      <a href="/">Shop</a>
+      <a href="/account">Account</a>
+      <a href="/cart">Cart (<span data-testid="cart-count">{{ cart_count }}</span>)</a>
+    </nav>
+  </header>
+  <main id="main">
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="site-footer">
+    <p>PatternLab is a fictional test store. Prices are in Indian rupees.</p>
+  </footer>
+</body>
+</html>

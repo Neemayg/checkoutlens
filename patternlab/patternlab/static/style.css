@@ -1,0 +1,32 @@
+:root { --fg: #1d1d1f; --muted: #5f6368; --line: #d9d9de; --accent: #1f5fbf; --bg: #fff; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 8px; top: 8px; background: #fff; padding: 4px 8px; }
+.demo-banner { background: #fff4ce; padding: 6px 16px; font-size: 14px; }
+.site-header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; gap: 8px; }
+.brand { font-weight: 700; font-size: 20px; color: var(--fg); text-decoration: none; }
+nav a { margin-left: 16px; color: var(--accent); }
+main { max-width: 960px; margin: 0 auto; padding: 16px; }
+.site-footer { color: var(--muted); font-size: 14px; padding: 16px; border-top: 1px solid var(--line); text-align: center; }
+.grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+.card-title { font-size: 17px; margin: 0 0 4px; }
+.muted { color: var(--muted); }
+.price { font-variant-numeric: tabular-nums; font-weight: 600; }
+.price-lg { font-size: 24px; }
+.fee-note { background: #f3f6fb; border-radius: 6px; padding: 8px 12px; font-size: 14px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.stack { display: grid; gap: 12px; max-width: 420px; }
+.field { display: grid; gap: 4px; }
+input { font: inherit; padding: 8px; border: 1px solid #8a8a8f; border-radius: 6px; }
+input[type=number] { width: 5em; }
+button, .button { font: inherit; background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 10px 16px; cursor: pointer; text-decoration: none; display: inline-block; }
+.error { color: #b3261e; margin: 0; font-size: 14px; }
+.cart-items { list-style: none; padding: 0; }
+.cart-item { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.bill { border-collapse: collapse; width: 100%; max-width: 420px; margin: 12px 0; }
+.bill th { text-align: left; font-weight: normal; padding: 6px 0; }
+.bill td.amount { text-align: right; font-variant-numeric: tabular-nums; }
+.bill tfoot th, .bill tfoot td { font-weight: 700; border-top: 1px solid var(--line); }
+.kv dt { font-weight: 600; } .kv dd { margin: 0 0 8px; }
+@media (max-width: 480px) { nav a { margin-left: 10px; } main { padding: 12px; } }

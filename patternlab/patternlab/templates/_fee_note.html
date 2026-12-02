@@ -1,0 +1,5 @@
+<p class="fee-note" data-testid="fee-disclosure">
+  Delivery {{ fees.delivery_fee_paise|inr }}, free on orders of {{ fees.free_delivery_threshold_paise|inr }} or more.
+  {% if fees.gst_mode == "inclusive" %}Prices include GST.{% else %}GST ({{ fees.gst_rate_bp / 100 }}%) is added at checkout.{% endif %}
+  No other fees.
+</p>
