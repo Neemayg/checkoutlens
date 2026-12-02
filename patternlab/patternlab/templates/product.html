@@ -3,15 +3,20 @@
 {% block content %}
 <article class="product">
   <h1>{{ p.name }}</h1>
-  <p class="muted">{{ p.category }}</p>
-  <p class="price price-lg" data-testid="price">{{ p.price_paise|inr }}</p>
+  <p class="{{ c('muted') }}">{{ p.category }}</p>
+  <p class="{{ c('price') }} {{ c('price-lg') }}" data-testid="price">{{ amt(price) }}</p>
+  {% if discounted %}
+  <p class="{{ c('was') }}">Was <s>{{ amt(claimed_prior) }}</s> · {{ ((claimed_prior - price) * 100) // claimed_prior }}% off</p>
+  {% endif %}
   {% include "_fee_note.html" %}
+  {% include "_deal.html" %}
   <p>{{ p.description }}</p>
-  <form method="post" action="/cart/add" class="row">
+  <form method="post" action="{{ base }}/cart/add" class="{{ c('row') }}">
     <input type="hidden" name="sku" value="{{ p.sku }}">
-    <label for="qty">Quantity</label>
+    <label for="qty">{{ L["quantity"] }}</label>
     <input id="qty" name="qty" type="number" min="1" max="10" value="1" inputmode="numeric">
-    <button type="submit">Add to cart</button>
+    <button type="submit">{{ L["add_to_cart"] }}</button>
   </form>
 </article>
 {% endblock %}
+{% block scripts %}{% if deal and deal.kind != "plain" %}<script src="/static/countdown.js" defer></script>{% endif %}{% endblock %}

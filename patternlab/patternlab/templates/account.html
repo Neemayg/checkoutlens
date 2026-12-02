@@ -2,14 +2,18 @@
 {% block title %}Account · PatternLab{% endblock %}
 {% block content %}
 <h1>Account</h1>
-<p class="muted">Demo account. No sign-in exists in PatternLab.</p>
+<p class="{{ c('muted') }}">Demo account. No sign-in exists in PatternLab.</p>
 <section aria-labelledby="sub">
   <h2 id="sub">Subscription</h2>
-  <dl class="kv">
+  <dl class="{{ c('kv') }}">
     <dt>Plan</dt><dd>PatternLab Plus (demo)</dd>
-    <dt>Price</dt><dd>{{ 9900|inr }} per month, shown before sign-up</dd>
-    <dt>Status</dt><dd data-testid="sub-status">Active (simulated)</dd>
+    <dt>Price</dt><dd>{{ amt(9900) }} per month, shown before sign-up</dd>
+    <dt>Status</dt><dd data-testid="sub-status">{% if active %}Active (simulated){% else %}Cancelled{% endif %}</dd>
   </dl>
-  <p>In the clean store, cancelling takes one click and is shown as clearly as subscribing. The flow itself arrives with the subscription scenarios in Phase 2.</p>
+  {% if sub_variant in ("off", "lookalike") and active %}
+  <form method="get" action="{{ base }}/account/cancel"><button type="submit">Cancel subscription</button></form>
+  {% elif sub_variant is none %}
+  <p>Subscription management is not part of this store.</p>
+  {% endif %}
 </section>
 {% endblock %}

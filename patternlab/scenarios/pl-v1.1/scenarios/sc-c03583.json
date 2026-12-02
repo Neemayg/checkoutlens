@@ -1,0 +1,25 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "classes",
+  "id": "sc-c03583",
+  "name": "classes/random-basket-lookalike",
+  "note": "",
+  "patterns": {
+    "basket_sneaking": "lookalike"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "Handling fee",
+    "icon_only_buttons": false,
+    "language": "en",
+    "money_format": "inr",
+    "price_layout": "table",
+    "randomise_classes": true,
+    "rendering": "ssr"
+  },
+  "split": "dev"
+}

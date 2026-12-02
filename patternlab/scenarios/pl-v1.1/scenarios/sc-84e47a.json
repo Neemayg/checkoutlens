@@ -1,0 +1,25 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "buttons",
+  "id": "sc-84e47a",
+  "name": "buttons/next",
+  "note": "",
+  "patterns": {
+    "drip_pricing": "on"
+  },
+  "presentation": {
+    "continue_label": "Next",
+    "fee_label": "Handling fee",
+    "icon_only_buttons": false,
+    "language": "en",
+    "money_format": "inr",
+    "price_layout": "table",
+    "randomise_classes": false,
+    "rendering": "ssr"
+  },
+  "split": "dev"
+}

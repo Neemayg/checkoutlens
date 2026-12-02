@@ -1,0 +1,377 @@
+{
+  "scenarios": [
+    {
+      "family": "base",
+      "id": "sc-c4fa88",
+      "name": "base/drip_pricing-off",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-6f7890",
+      "name": "base/drip_pricing-on",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-0f9a1c",
+      "name": "base/drip_pricing-lookalike",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-0ad74b",
+      "name": "base/basket_sneaking-off",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-837fbb",
+      "name": "base/basket_sneaking-on",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-e62cb7",
+      "name": "base/basket_sneaking-lookalike",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-a13c61",
+      "name": "base/false_urgency-off",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-6f117e",
+      "name": "base/false_urgency-on",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-090fde",
+      "name": "base/false_urgency-lookalike",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-e96ea2",
+      "name": "base/confirm_shaming-off",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-cbebc4",
+      "name": "base/confirm_shaming-on",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-5a17bd",
+      "name": "base/confirm_shaming-lookalike",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-fb65b8",
+      "name": "base/false_discount-off",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-81ec48",
+      "name": "base/false_discount-on",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-a40808",
+      "name": "base/false_discount-lookalike",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-5a0441",
+      "name": "base/forced_action-off",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-d71785",
+      "name": "base/forced_action-on",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-b0e6a7",
+      "name": "base/forced_action-lookalike",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-3ba285",
+      "name": "base/subscription_trap-off",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-0a12a5",
+      "name": "base/subscription_trap-on",
+      "split": "dev"
+    },
+    {
+      "family": "base",
+      "id": "sc-611b0a",
+      "name": "base/subscription_trap-lookalike",
+      "split": "dev"
+    },
+    {
+      "family": "hard",
+      "id": "sc-4f68c2",
+      "name": "hard/drip-tooltip-only",
+      "split": "dev"
+    },
+    {
+      "family": "hard",
+      "id": "sc-f4024b",
+      "name": "hard/drip-pincode",
+      "split": "dev"
+    },
+    {
+      "family": "combo",
+      "id": "sc-75003a",
+      "name": "combo/c01",
+      "split": "dev"
+    },
+    {
+      "family": "combo",
+      "id": "sc-e7fd73",
+      "name": "combo/c02",
+      "split": "dev"
+    },
+    {
+      "family": "combo",
+      "id": "sc-90be95",
+      "name": "combo/c03",
+      "split": "dev"
+    },
+    {
+      "family": "combo",
+      "id": "sc-083425",
+      "name": "combo/c04",
+      "split": "dev"
+    },
+    {
+      "family": "combo",
+      "id": "sc-710dd7",
+      "name": "combo/c05",
+      "split": "dev"
+    },
+    {
+      "family": "combo",
+      "id": "sc-4ca176",
+      "name": "combo/c06",
+      "split": "dev"
+    },
+    {
+      "family": "combo",
+      "id": "sc-fbcfe2",
+      "name": "combo/c07",
+      "split": "dev"
+    },
+    {
+      "family": "combo",
+      "id": "sc-25b519",
+      "name": "combo/c08",
+      "split": "dev"
+    },
+    {
+      "family": "combo",
+      "id": "sc-c51a75",
+      "name": "combo/c09",
+      "split": "dev"
+    },
+    {
+      "family": "combo",
+      "id": "sc-571a93",
+      "name": "combo/c10",
+      "split": "dev"
+    },
+    {
+      "family": "layout",
+      "id": "sc-3230d8",
+      "name": "layout/table",
+      "split": "dev"
+    },
+    {
+      "family": "layout",
+      "id": "sc-8f3045",
+      "name": "layout/flex",
+      "split": "dev"
+    },
+    {
+      "family": "layout",
+      "id": "sc-704244",
+      "name": "layout/dl",
+      "split": "heldout"
+    },
+    {
+      "family": "layout",
+      "id": "sc-c89354",
+      "name": "layout/accordion",
+      "split": "dev"
+    },
+    {
+      "family": "layout",
+      "id": "sc-308f0a",
+      "name": "layout/split_spans",
+      "split": "heldout"
+    },
+    {
+      "family": "layout",
+      "id": "sc-ebc4e7",
+      "name": "layout/responsive_collapse",
+      "split": "dev"
+    },
+    {
+      "family": "labels",
+      "id": "sc-8504ff",
+      "name": "labels/synonyms_a/Packaging charge",
+      "split": "dev"
+    },
+    {
+      "family": "labels",
+      "id": "sc-f85d3f",
+      "name": "labels/synonyms_a/Convenience fee",
+      "split": "dev"
+    },
+    {
+      "family": "labels",
+      "id": "sc-ba2121",
+      "name": "labels/synonyms_b/Platform fee",
+      "split": "heldout"
+    },
+    {
+      "family": "labels",
+      "id": "sc-f8e5e6",
+      "name": "labels/synonyms_b/Surge fee",
+      "split": "heldout"
+    },
+    {
+      "family": "labels",
+      "id": "sc-0e1e78",
+      "name": "labels/missing/none",
+      "split": "dev"
+    },
+    {
+      "family": "labels",
+      "id": "sc-4c5722",
+      "name": "labels/ambiguous/Other charges",
+      "split": "dev"
+    },
+    {
+      "family": "buttons",
+      "id": "sc-145da7",
+      "name": "buttons/proceed",
+      "split": "dev"
+    },
+    {
+      "family": "buttons",
+      "id": "sc-84e47a",
+      "name": "buttons/next",
+      "split": "dev"
+    },
+    {
+      "family": "buttons",
+      "id": "sc-a75af5",
+      "name": "buttons/icon",
+      "split": "dev"
+    },
+    {
+      "family": "buttons",
+      "id": "sc-e1816b",
+      "name": "buttons/hinglish",
+      "split": "dev"
+    },
+    {
+      "family": "format",
+      "id": "sc-b90014",
+      "name": "format/inr_decimal",
+      "split": "dev"
+    },
+    {
+      "family": "format",
+      "id": "sc-a5c76d",
+      "name": "format/rs",
+      "split": "dev"
+    },
+    {
+      "family": "format",
+      "id": "sc-799ae0",
+      "name": "format/inr_code",
+      "split": "dev"
+    },
+    {
+      "family": "language",
+      "id": "sc-327016",
+      "name": "language/hinglish",
+      "split": "heldout"
+    },
+    {
+      "family": "language",
+      "id": "sc-67b4f5",
+      "name": "language/hi",
+      "split": "heldout"
+    },
+    {
+      "family": "language",
+      "id": "sc-182ec8",
+      "name": "language/hi-basket",
+      "split": "heldout"
+    },
+    {
+      "family": "rendering",
+      "id": "sc-ff31dc",
+      "name": "rendering/spa-drip",
+      "split": "dev"
+    },
+    {
+      "family": "rendering",
+      "id": "sc-5a2ebf",
+      "name": "rendering/spa-basket",
+      "split": "dev"
+    },
+    {
+      "family": "classes",
+      "id": "sc-193ceb",
+      "name": "classes/random-drip",
+      "split": "dev"
+    },
+    {
+      "family": "classes",
+      "id": "sc-c03583",
+      "name": "classes/random-basket-lookalike",
+      "split": "dev"
+    },
+    {
+      "family": "evidence",
+      "id": "sc-dc5c8a",
+      "name": "evidence/prices-as-images",
+      "split": "dev"
+    },
+    {
+      "family": "evidence",
+      "id": "sc-ea1e4c",
+      "name": "evidence/missing-total",
+      "split": "dev"
+    },
+    {
+      "family": "evidence",
+      "id": "sc-f9b8ba",
+      "name": "evidence/tooltip-fee",
+      "split": "dev"
+    }
+  ],
+  "set_version": "pl-v1.1"
+}

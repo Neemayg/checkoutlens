@@ -1,0 +1,6 @@
+{
+  "_note": "Held-out families for pl-v1.1. Locked before any detector exists. Detector development and unit tests must never load these scenarios or manifests; only the evaluation harness may (CHECKOUTLENS_ALLOW_HELDOUT=1). Changing this list after detectors exist invalidates held-out results.",
+  "set_version": "pl-v1.1",
+  "locked_on": "2026-12-03",
+  "families": ["layout/dl", "layout/split_spans", "labels/synonyms_b", "language"]
+}

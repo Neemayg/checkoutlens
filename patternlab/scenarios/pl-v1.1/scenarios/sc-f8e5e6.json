@@ -1,0 +1,25 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "labels",
+  "id": "sc-f8e5e6",
+  "name": "labels/synonyms_b/Surge fee",
+  "note": "",
+  "patterns": {
+    "drip_pricing": "on"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "Surge fee",
+    "icon_only_buttons": false,
+    "language": "en",
+    "money_format": "inr",
+    "price_layout": "table",
+    "randomise_classes": false,
+    "rendering": "ssr"
+  },
+  "split": "heldout"
+}

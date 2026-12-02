@@ -1,0 +1,25 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "rendering",
+  "id": "sc-5a2ebf",
+  "name": "rendering/spa-basket",
+  "note": "",
+  "patterns": {
+    "basket_sneaking": "on"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "Handling fee",
+    "icon_only_buttons": false,
+    "language": "en",
+    "money_format": "inr",
+    "price_layout": "table",
+    "randomise_classes": false,
+    "rendering": "spa"
+  },
+  "split": "dev"
+}

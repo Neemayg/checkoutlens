@@ -23,6 +23,10 @@ class Address:
 class Cart:
     items: dict[str, int] = field(default_factory=dict)
     address: Address | None = None
+    addon: bool | None = None  # None = the scenario's default (pre-ticked or not)
+    newsletter: bool = False
+    subscription_active: bool = True
+    cancel_loop_done: bool = False
 
 
 class CartStore:

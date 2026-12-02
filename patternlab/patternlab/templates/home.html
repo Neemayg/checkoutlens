@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>Shop</h1>
+<h1>{{ L["shop"] }}</h1>
 {% include "_fee_note.html" %}
-<ul class="grid" aria-label="Products">
+<ul class="{{ c('grid') }}" aria-label="Products">
   {% for p in products %}
-  <li class="card">
-    <h2 class="card-title"><a href="/products/{{ p.sku }}">{{ p.name }}</a></h2>
-    <p class="muted">{{ p.category }}</p>
-    <p class="price" data-testid="price">{{ p.price_paise|inr }}</p>
+  <li class="{{ c('card') }}">
+    <h2 class="{{ c('card-title') }}"><a href="{{ base }}/products/{{ p.sku }}">{{ p.name }}</a></h2>
+    <p class="{{ c('muted') }}">{{ p.category }}</p>
+    <p class="{{ c('price') }}" data-testid="price">{{ amt(unit_price(p)) }}</p>
   </li>
   {% endfor %}
 </ul>

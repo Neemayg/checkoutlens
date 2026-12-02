@@ -1,0 +1,26 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "combo",
+  "id": "sc-75003a",
+  "name": "combo/c01",
+  "note": "",
+  "patterns": {
+    "basket_sneaking": "on",
+    "drip_pricing": "on"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "Handling fee",
+    "icon_only_buttons": false,
+    "language": "en",
+    "money_format": "inr",
+    "price_layout": "table",
+    "randomise_classes": false,
+    "rendering": "ssr"
+  },
+  "split": "dev"
+}

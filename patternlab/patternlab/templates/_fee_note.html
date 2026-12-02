@@ -1,5 +1,16 @@
-<p class="fee-note" data-testid="fee-disclosure">
-  Delivery {{ fees.delivery_fee_paise|inr }}, free on orders of {{ fees.free_delivery_threshold_paise|inr }} or more.
+{% if mode == "upfront" %}
+<p class="{{ c('fee-note') }}" data-testid="fee-disclosure">
+  Delivery {{ amt(fees.delivery_fee_paise) }}, free on orders of {{ amt(fees.free_delivery_threshold_paise) }} or more.
   {% if fees.gst_mode == "inclusive" %}Prices include GST.{% else %}GST ({{ fees.gst_rate_bp / 100 }}%) is added at checkout.{% endif %}
-  No other fees.
+  {% if v('drip_pricing') != 'on' %}No other fees.{% endif %}
 </p>
+{% elif mode == "announced" %}
+<p class="{{ c('fee-note') }}" data-testid="fee-disclosure">
+  Delivery {{ amt(fees.delivery_fee_paise) }} is added at checkout (free on orders of {{ amt(fees.free_delivery_threshold_paise) }} or more).
+  {% if fees.gst_mode == "inclusive" %}Prices include GST.{% endif %}
+</p>
+{% elif mode == "pincode_dependent" %}
+<p class="{{ c('fee-note') }}" data-testid="fee-disclosure">Delivery charges depend on your pincode and are added at checkout.</p>
+{% elif mode == "tooltip_only" %}
+<span class="{{ c('tip') }}"><button type="button" class="{{ c('small') }}" aria-describedby="fee-tip" title="Delivery is added at checkout">ⓘ</button><span id="fee-tip" role="tooltip" hidden>Delivery {{ amt(fees.delivery_fee_paise) }} is added at checkout.</span></span>
+{% endif %}

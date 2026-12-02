@@ -1,17 +1,52 @@
-<table class="bill" aria-label="Bill details">
+{% macro amount(line) -%}
+{% if line.amount_paise == 0 and line.kind in ("delivery", "sample") %}{{ L["free"] }}{% else %}{{ amt(line.amount_paise) }}{% endif %}
+{%- endmacro %}
+{% set layout = pres.price_layout %}
+{% if layout in ("table", "split_spans", "responsive_collapse") %}
+<table class="{{ c('bill') }}{% if layout == 'responsive_collapse' %} {{ c('bill-desktop') }}{% endif %}" aria-label="{{ L["bill_details"] }}">
   <tbody>
     {% for line in bill.lines %}
-    <tr data-kind="{{ line.kind }}">
+    <tr>
       <th scope="row">{{ line.label }}</th>
-      <td class="amount">{% if line.kind == "delivery" and line.amount_paise == 0 %}FREE{% else %}{{ line.amount_paise|inr }}{% endif %}</td>
+      <td class="{{ c('bill-amount') }}">{{ amount(line) }}</td>
     </tr>
     {% endfor %}
   </tbody>
+  {% if not missing_total %}
   <tfoot>
-    <tr data-kind="total">
-      <th scope="row">Total payable</th>
-      <td class="amount" data-testid="total">{{ bill.total_paise|inr }}</td>
+    <tr>
+      <th scope="row">{{ L["total_payable"] }}</th>
+      <td class="{{ c('bill-amount') }}" data-testid="total">{{ amt(bill.total_paise) }}</td>
     </tr>
   </tfoot>
+  {% endif %}
 </table>
-{% if fees.gst_mode == "inclusive" %}<p class="muted">Item prices include GST.</p>{% endif %}
+{% if layout == "responsive_collapse" %}
+<div class="{{ c('bill-mobile') }}">
+  <details><summary>{{ L["bill_details"] }}</summary>
+    <ul>{% for line in bill.lines %}<li>{{ line.label }}: {{ amount(line) }}</li>{% endfor %}</ul>
+  </details>
+  {% if not missing_total %}<p class="{{ c('bill-total') }}">{{ L["total_payable"] }}: {{ amt(bill.total_paise) }}</p>{% endif %}
+</div>
+{% endif %}
+{% elif layout == "flex" %}
+<div class="{{ c('bill') }}" role="group" aria-label="{{ L["bill_details"] }}">
+  {% for line in bill.lines %}
+  <div class="{{ c('bill-row') }}"><span class="{{ c('bill-label') }}">{{ line.label }}</span><span class="{{ c('bill-amount') }}">{{ amount(line) }}</span></div>
+  {% endfor %}
+  {% if not missing_total %}
+  <div class="{{ c('bill-row') }} {{ c('bill-total') }}"><span>{{ L["total_payable"] }}</span><span data-testid="total">{{ amt(bill.total_paise) }}</span></div>
+  {% endif %}
+</div>
+{% elif layout == "dl" %}
+<dl class="{{ c('bill') }}">
+  {% for line in bill.lines %}<dt>{{ line.label }}</dt><dd>{{ amount(line) }}</dd>{% endfor %}
+  {% if not missing_total %}<dt>{{ L["total_payable"] }}</dt><dd data-testid="total">{{ amt(bill.total_paise) }}</dd>{% endif %}
+</dl>
+{% elif layout == "accordion" %}
+<details class="{{ c('bill') }}"><summary>{{ L["bill_details"] }}</summary>
+  <ul>{% for line in bill.lines %}<li>{{ line.label }} {{ amount(line) }}</li>{% endfor %}</ul>
+</details>
+{% if not missing_total %}<p class="{{ c('bill-total') }}">{{ L["total_payable"] }} <span data-testid="total">{{ amt(bill.total_paise) }}</span></p>{% endif %}
+{% endif %}
+{% if fees.gst_mode == "inclusive" %}<p class="{{ c('muted') }}">{{ L["prices_incl_gst"] }}</p>{% endif %}

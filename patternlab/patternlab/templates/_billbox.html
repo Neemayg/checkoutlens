@@ -1,0 +1,5 @@
+{% if pres.rendering == "spa" %}
+<div id="bill-spa" data-src="{{ base }}/api/bill?stage={{ stage }}" aria-live="polite">Loading…</div>
+{% else %}
+{% include "_bill.html" %}
+{% endif %}

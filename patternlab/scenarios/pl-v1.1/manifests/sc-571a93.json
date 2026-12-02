@@ -1,0 +1,60 @@
+{
+  "devices": [
+    "desktop",
+    "mobile"
+  ],
+  "expected": [
+    {
+      "expectation": "absent",
+      "pattern": "drip_pricing",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "basket_sneaking",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "false_urgency",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "confirm_shaming",
+      "reason": "Feature present but honest",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "present",
+      "pattern": "false_discount",
+      "reason": "The claimed prior price is above the lowest price of the preceding 30 days",
+      "stage": "pdp",
+      "target": "pl-backpack-01"
+    },
+    {
+      "expectation": "absent",
+      "pattern": "forced_action",
+      "reason": "Legitimate look-alike of the pattern",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "subscription_trap",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    }
+  ],
+  "scenario_id": "sc-571a93",
+  "set_version": "pl-v1.1",
+  "split": "dev"
+}

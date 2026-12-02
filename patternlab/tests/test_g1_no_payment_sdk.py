@@ -34,9 +34,26 @@ def test_t1_2_no_gateway_strings() -> None:
 def test_t1_2_dependencies_are_allowlisted() -> None:
     reqs = (ROOT / "requirements.txt").read_text().splitlines()
     names = {r.split("==")[0].strip().lower() for r in reqs if r and not r.startswith("#")}
-    assert names <= {"starlette", "jinja2", "uvicorn", "python-multipart", "markupsafe", "anyio"}
+    # pydantic (Phase 2) validates scenario definitions and manifests.
+    assert names <= {"starlette", "jinja2", "uvicorn", "python-multipart", "markupsafe",
+                     "anyio", "pydantic"}
+
+
+SCRIPT_RE = re.compile(r"<script\b([^>]*)>", re.I)
+STATIC = ROOT / "patternlab" / "static"
 
 
 def test_t1_2_no_external_scripts_in_templates() -> None:
+    """Only first-party scripts from /static/, never inline, never third-party."""
     for t in (ROOT / "patternlab" / "templates").rglob("*.html"):
-        assert "<script" not in t.read_text(), t
+        for attrs in SCRIPT_RE.findall(t.read_text()):
+            m = re.search(r'src="/static/([a-z_]+\.js)"', attrs)
+            assert m, f"{t.name}: script must be src=\"/static/<name>.js\": {attrs!r}"
+            assert (STATIC / m.group(1)).is_file(), m.group(1)
+
+
+def test_t1_2_static_scripts_make_no_cross_origin_requests() -> None:
+    for js in STATIC.glob("*.js"):
+        text = js.read_text()
+        assert "http://" not in text and "https://" not in text, js.name
+        assert "XMLHttpRequest" not in text and "sendBeacon" not in text, js.name

@@ -1,0 +1,27 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "combo",
+  "id": "sc-fbcfe2",
+  "name": "combo/c07",
+  "note": "",
+  "patterns": {
+    "confirm_shaming": "lookalike",
+    "false_discount": "lookalike",
+    "false_urgency": "lookalike"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "Handling fee",
+    "icon_only_buttons": false,
+    "language": "en",
+    "money_format": "inr",
+    "price_layout": "table",
+    "randomise_classes": false,
+    "rendering": "ssr"
+  },
+  "split": "dev"
+}

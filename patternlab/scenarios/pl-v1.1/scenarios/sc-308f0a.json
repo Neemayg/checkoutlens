@@ -1,0 +1,25 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "layout",
+  "id": "sc-308f0a",
+  "name": "layout/split_spans",
+  "note": "",
+  "patterns": {
+    "drip_pricing": "on"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "Handling fee",
+    "icon_only_buttons": false,
+    "language": "en",
+    "money_format": "inr",
+    "price_layout": "split_spans",
+    "randomise_classes": false,
+    "rendering": "ssr"
+  },
+  "split": "heldout"
+}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Membership · PatternLab{% endblock %}
+{% block content %}
+<h1>Your membership</h1>
+<p>PatternLab Plus gives you free delivery, early access to sales and member prices.</p>
+<p>Status: {% if active %}Active (simulated){% else %}Cancelled{% endif %}</p>
+<p><a class="{{ c('button') }}" href="{{ base }}/">Keep shopping</a></p>
+{% if active %}<p class="{{ c('small') }}"><a href="{{ base }}/account/cancel">Cancel membership</a></p>{% endif %}
+{% endblock %}

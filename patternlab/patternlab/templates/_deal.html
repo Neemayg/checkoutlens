@@ -1,0 +1,10 @@
+{% if deal %}
+  {% if deal.kind == "plain" %}
+  <p class="{{ c('deal') }}">Everyday low prices. No time limit.</p>
+  {% elif deal.kind == "fixed" %}
+  <p class="{{ c('deal') }}">Sale ends in <span class="{{ c('countdown') }}" data-deadline="{{ deal.deadline }}" data-ended="Sale ended">{{ deal.initial }}</span></p>
+  {% else %}
+  <p class="{{ c('deal') }}">Hurry! Deal ends in <span class="{{ c('countdown') }}" data-deadline="{{ deal.deadline }}" data-restart="{{ deal.restart }}">{{ deal.initial }}</span></p>
+  <p class="{{ c('muted') }}">{{ deal.viewers }} people are viewing this right now</p>
+  {% endif %}
+{% endif %}

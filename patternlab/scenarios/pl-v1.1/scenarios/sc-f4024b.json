@@ -1,0 +1,25 @@
+{
+  "delivery_mode": "pincode_dependent",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "hard",
+  "id": "sc-f4024b",
+  "name": "hard/drip-pincode",
+  "note": "Delivery fee depends on pincode; announced generically",
+  "patterns": {
+    "drip_pricing": "lookalike"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "Handling fee",
+    "icon_only_buttons": false,
+    "language": "en",
+    "money_format": "inr",
+    "price_layout": "table",
+    "randomise_classes": false,
+    "rendering": "ssr"
+  },
+  "split": "dev"
+}

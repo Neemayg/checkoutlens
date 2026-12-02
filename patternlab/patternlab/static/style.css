@@ -26,7 +26,20 @@ button, .button { font: inherit; background: var(--accent); color: #fff; border:
 .cart-item { display: grid; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .bill { border-collapse: collapse; width: 100%; max-width: 420px; margin: 12px 0; }
 .bill th { text-align: left; font-weight: normal; padding: 6px 0; }
-.bill td.amount { text-align: right; font-variant-numeric: tabular-nums; }
+.bill .bill-amount { text-align: right; font-variant-numeric: tabular-nums; }
 .bill tfoot th, .bill tfoot td { font-weight: 700; border-top: 1px solid var(--line); }
 .kv dt { font-weight: 600; } .kv dd { margin: 0 0 8px; }
 @media (max-width: 480px) { nav a { margin-left: 10px; } main { padding: 12px; } }
+.bill-row { display: flex; justify-content: space-between; padding: 6px 0; }
+.bill-total { font-weight: 700; border-top: 1px solid var(--line); }
+dl.bill dt { float: left; clear: left; } dl.bill dd { text-align: right; margin: 0 0 6px; }
+.bill-mobile { display: none; }
+@media (max-width: 480px) { .bill-desktop { display: none; } .bill-mobile { display: block; } }
+.deal { background: #fdecea; border-radius: 6px; padding: 8px 12px; font-weight: 600; }
+.countdown { font-variant-numeric: tabular-nums; }
+.was { color: var(--muted); }
+.offer { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 16px 0; }
+.decline { background: transparent; color: var(--muted); font-size: 13px; padding: 4px; text-decoration: underline; }
+.small { font-size: 12px; }
+.tip { display: inline-block; }
+button[disabled] { opacity: .5; cursor: not-allowed; }

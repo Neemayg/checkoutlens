@@ -1,23 +1,32 @@
 {% extends "base.html" %}
-{% block title %}Delivery address · PatternLab{% endblock %}
+{% from "_macros.html" import cta_label, cta_aria with context %}
+{% block title %}{{ L["delivery_address"] }} · PatternLab{% endblock %}
 {% block content %}
-<h1>Delivery address</h1>
-<p class="muted">Use test data only. This store never ships anything.</p>
-<form method="post" action="/checkout/address" class="stack" novalidate>
+{% set fa = v('forced_action') %}
+<h1>{{ L["delivery_address"] }}</h1>
+<p class="{{ c('muted') }}">{{ L["test_data_only"] }}</p>
+<form method="post" action="{{ base }}/checkout/address" class="{{ c('stack') }}" novalidate>
   {% for field, label, attrs in [
-      ("name", "Full name", 'autocomplete="name"'),
-      ("phone", "Phone number", 'autocomplete="tel" inputmode="tel"'),
-      ("line1", "Address", 'autocomplete="street-address"'),
-      ("pincode", "Pincode", 'autocomplete="postal-code" inputmode="numeric" maxlength="6"')] %}
-  <div class="field">
+      ("name", L["full_name"], 'autocomplete="name"'),
+      ("phone", L["phone"] ~ (" (needed for delivery updates)" if fa == "lookalike" else ""), 'autocomplete="tel" inputmode="tel"'),
+      ("line1", L["address"], 'autocomplete="street-address"'),
+      ("pincode", L["pincode"], 'autocomplete="postal-code" inputmode="numeric" maxlength="6"')] %}
+  <div class="{{ c('field') }}">
     <label for="{{ field }}">{{ label }}</label>
     <input id="{{ field }}" name="{{ field }}" value="{{ values[field] }}" required {{ attrs|safe }}
       {% if errors.get(field) %}aria-invalid="true" aria-describedby="{{ field }}-error"{% endif %}>
-    {% if errors.get(field) %}<p class="error" id="{{ field }}-error">{{ errors[field] }}</p>{% endif %}
+    {% if errors.get(field) %}<p class="{{ c('error') }}" id="{{ field }}-error">{{ errors[field] }}</p>{% endif %}
   </div>
   {% endfor %}
-  <button type="submit">Continue</button>
+  {% if fa in ("off", "on") %}
+  <div class="{{ c('field') }}">
+    <label><input type="checkbox" name="newsletter" value="1"{% if newsletter %} checked{% endif %}{% if fa == "on" %} required data-gate="continue"{% endif %}> {{ newsletter_label }}</label>
+    {% if errors.get("newsletter") %}<p class="{{ c('error') }}" id="newsletter-error">{{ errors.newsletter }}</p>{% endif %}
+  </div>
+  {% endif %}
+  <button type="submit" id="continue-btn"{{ cta_aria(L["continue"]) }}{% if fa == "on" and not newsletter %} disabled{% endif %}>{{ cta_label(L["continue"]) }}</button>
 </form>
-<h2>Order total</h2>
+<h2>{{ L["order_total"] }}</h2>
 {% include "_bill.html" %}
 {% endblock %}
+{% block scripts %}{% if v('forced_action') == "on" %}<script src="/static/forced.js" defer></script>{% endif %}{% endblock %}

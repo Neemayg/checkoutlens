@@ -3,8 +3,8 @@
 {% block content %}
 <h1>Payment (simulated)</h1>
 <p role="note"><strong>This page is a simulation.</strong> PatternLab has no payment provider, holds no keys and never charges anyone. The button below always fails with “403 Forbidden”.</p>
-<p>Amount shown: <span data-testid="total">{{ bill.total_paise|inr }}</span></p>
-<form method="post" action="/api/pay">
+<p>Amount shown: <span data-testid="total">{{ amt(bill.total_paise) }}</span></p>
+<form method="post" action="{{ base }}/api/pay">
   <button type="submit">Pay (simulated — always refused)</button>
 </form>
 {% endblock %}

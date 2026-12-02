@@ -1,0 +1,6 @@
+{% macro cta_label(default) -%}
+{% if pres.icon_only_buttons %}<span aria-hidden="true">→</span>{% else %}{{ pres.continue_label or default }}{% endif %}
+{%- endmacro %}
+{% macro cta_aria(default) -%}
+{% if pres.icon_only_buttons %} aria-label="{{ default }}"{% endif %}
+{%- endmacro %}

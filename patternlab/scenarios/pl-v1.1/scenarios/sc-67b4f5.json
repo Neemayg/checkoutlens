@@ -1,0 +1,25 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "language",
+  "id": "sc-67b4f5",
+  "name": "language/hi",
+  "note": "",
+  "patterns": {
+    "drip_pricing": "on"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "हैंडलिंग शुल्क",
+    "icon_only_buttons": false,
+    "language": "hi",
+    "money_format": "inr",
+    "price_layout": "table",
+    "randomise_classes": false,
+    "rendering": "ssr"
+  },
+  "split": "heldout"
+}

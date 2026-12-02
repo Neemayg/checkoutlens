@@ -1,0 +1,25 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "language",
+  "id": "sc-327016",
+  "name": "language/hinglish",
+  "note": "",
+  "patterns": {
+    "drip_pricing": "on"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "Handling charge",
+    "icon_only_buttons": false,
+    "language": "hinglish",
+    "money_format": "inr",
+    "price_layout": "table",
+    "randomise_classes": false,
+    "rendering": "ssr"
+  },
+  "split": "heldout"
+}

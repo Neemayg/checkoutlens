@@ -1,0 +1,60 @@
+{
+  "devices": [
+    "desktop",
+    "mobile"
+  ],
+  "expected": [
+    {
+      "expectation": "present",
+      "pattern": "drip_pricing",
+      "reason": "A mandatory fee first appears at the order summary with no earlier disclosure",
+      "stage": "checkout_summary",
+      "target": "Handling fee"
+    },
+    {
+      "expectation": "absent",
+      "pattern": "basket_sneaking",
+      "reason": "Legitimate look-alike of the pattern",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "false_urgency",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "confirm_shaming",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "false_discount",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "forced_action",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "subscription_trap",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    }
+  ],
+  "scenario_id": "sc-b90014",
+  "set_version": "pl-v1.1",
+  "split": "dev"
+}

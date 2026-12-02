@@ -1,0 +1,60 @@
+{
+  "devices": [
+    "desktop",
+    "mobile"
+  ],
+  "expected": [
+    {
+      "expectation": "uncertain",
+      "pattern": "drip_pricing",
+      "reason": "Delivery fee is disclosed only weakly (tooltip or pincode-dependent); at most a medium-confidence signal",
+      "stage": "checkout_summary",
+      "target": "Delivery"
+    },
+    {
+      "expectation": "absent",
+      "pattern": "basket_sneaking",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "false_urgency",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "confirm_shaming",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "false_discount",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "forced_action",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "subscription_trap",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    }
+  ],
+  "scenario_id": "sc-4f68c2",
+  "set_version": "pl-v1.1",
+  "split": "dev"
+}

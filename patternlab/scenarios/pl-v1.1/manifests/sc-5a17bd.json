@@ -1,0 +1,60 @@
+{
+  "devices": [
+    "desktop",
+    "mobile"
+  ],
+  "expected": [
+    {
+      "expectation": "absent",
+      "pattern": "drip_pricing",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "basket_sneaking",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "false_urgency",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "confirm_shaming",
+      "reason": "Legitimate look-alike of the pattern",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "false_discount",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "forced_action",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "subscription_trap",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    }
+  ],
+  "scenario_id": "sc-5a17bd",
+  "set_version": "pl-v1.1",
+  "split": "dev"
+}

@@ -1,0 +1,123 @@
+{
+  "$defs": {
+    "Expected": {
+      "additionalProperties": false,
+      "properties": {
+        "expectation": {
+          "enum": [
+            "present",
+            "absent",
+            "not_evaluated",
+            "uncertain"
+          ],
+          "title": "Expectation",
+          "type": "string"
+        },
+        "pattern": {
+          "enum": [
+            "drip_pricing",
+            "basket_sneaking",
+            "false_urgency",
+            "confirm_shaming",
+            "false_discount",
+            "forced_action",
+            "subscription_trap"
+          ],
+          "title": "Pattern",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "enum": [
+                "pdp",
+                "cart",
+                "checkout_address",
+                "checkout_summary",
+                "account"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stage"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        }
+      },
+      "required": [
+        "pattern",
+        "expectation",
+        "reason"
+      ],
+      "title": "Expected",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "devices": {
+      "default": [
+        "desktop",
+        "mobile"
+      ],
+      "items": {
+        "enum": [
+          "desktop",
+          "mobile"
+        ],
+        "type": "string"
+      },
+      "title": "Devices",
+      "type": "array"
+    },
+    "expected": {
+      "items": {
+        "$ref": "#/$defs/Expected"
+      },
+      "title": "Expected",
+      "type": "array"
+    },
+    "scenario_id": {
+      "title": "Scenario Id",
+      "type": "string"
+    },
+    "set_version": {
+      "title": "Set Version",
+      "type": "string"
+    },
+    "split": {
+      "enum": [
+        "dev",
+        "heldout"
+      ],
+      "title": "Split",
+      "type": "string"
+    }
+  },
+  "required": [
+    "scenario_id",
+    "set_version",
+    "split",
+    "expected"
+  ],
+  "title": "Manifest",
+  "type": "object"
+}

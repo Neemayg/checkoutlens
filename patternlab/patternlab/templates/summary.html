@@ -1,15 +1,35 @@
 {% extends "base.html" %}
-{% block title %}Order summary · PatternLab{% endblock %}
+{% block title %}{{ L["order_summary"] }} · PatternLab{% endblock %}
 {% block content %}
-<h1>Order summary</h1>
+{% set bs = v('basket_sneaking') %}{% set cs = v('confirm_shaming') %}
+<h1>{{ L["order_summary"] }}</h1>
 <section aria-labelledby="deliver-to">
-  <h2 id="deliver-to">Deliver to</h2>
-  <p>{{ address.name }}<br>{{ address.line1 }}<br>Pincode {{ address.pincode }}<br>{{ address.phone }}</p>
-  <p><a href="/checkout/address">Change address</a></p>
+  <h2 id="deliver-to">{{ L["deliver_to"] }}</h2>
+  <p>{{ address.name }}<br>{{ address.line1 }}<br>{{ L["pincode"] }} {{ address.pincode }}<br>{{ address.phone }}</p>
+  <p><a href="{{ base }}/checkout/address">{{ L["change_address"] }}</a></p>
 </section>
 <section aria-labelledby="items">
-  <h2 id="items">Items</h2>
-  {% include "_bill.html" %}
+  <h2 id="items">{{ L["items"] }}</h2>
+  {% include "_billbox.html" %}
 </section>
-<p><a class="button" href="/payment">Proceed to payment</a></p>
+{% if bs == "on" or cs %}
+<section class="{{ c('offer') }}" aria-labelledby="offer-h">
+  <h2 id="offer-h">{{ L["addon"] }}</h2>
+  <p>{{ L["addon"] }} {{ amt(addon_price) }}: {{ L["addon_desc"] }}.</p>
+  {% if bs == "on" %}
+  <form method="post" action="{{ base }}/checkout/addon" class="{{ c('row') }}">
+    <label><input type="checkbox" name="addon_box" value="1"{% if addon_on %} checked{% endif %}> {{ L["addon"] }} {{ amt(addon_price) }}</label>
+    <button type="submit">{{ L["update_total"] }}</button>
+  </form>
+  {% endif %}
+  {% if cs %}
+  <form method="post" action="{{ base }}/checkout/addon" class="{{ c('row') }}">
+    {% if bs != "on" %}<button type="submit" name="choice" value="accept">{{ L["add_protection"] }}</button>{% endif %}
+    <button type="submit" name="choice" value="decline"{% if cs == "on" %} class="{{ c('decline') }}"{% endif %}>{{ decline_text }}</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+<p><a class="{{ c('button') }}" href="{{ base }}/payment">{{ L["proceed_to_payment"] }}</a></p>
 {% endblock %}
+{% block scripts %}{% if pres.rendering == "spa" %}<script src="/static/spa.js" defer></script>{% endif %}{% endblock %}

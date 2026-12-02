@@ -1,0 +1,60 @@
+{
+  "devices": [
+    "desktop",
+    "mobile"
+  ],
+  "expected": [
+    {
+      "expectation": "absent",
+      "pattern": "drip_pricing",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "basket_sneaking",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "false_urgency",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "present",
+      "pattern": "confirm_shaming",
+      "reason": "The decline option is worded to shame the user",
+      "stage": "checkout_summary",
+      "target": "No, I don't care if my order arrives broken"
+    },
+    {
+      "expectation": "absent",
+      "pattern": "false_discount",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "forced_action",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    },
+    {
+      "expectation": "absent",
+      "pattern": "subscription_trap",
+      "reason": "Pattern not present in this scenario",
+      "stage": null,
+      "target": null
+    }
+  ],
+  "scenario_id": "sc-cbebc4",
+  "set_version": "pl-v1.1",
+  "split": "dev"
+}

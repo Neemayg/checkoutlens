@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Cancel · PatternLab{% endblock %}
+{% block content %}
+{% if step == "confirm" %}
+<h1>Cancel PatternLab Plus?</h1>
+<p>Your plan ends now. You can subscribe again at any time.</p>
+<form method="post" action="{{ base }}/account/cancel/done"><button type="submit">Yes, cancel subscription</button></form>
+<p><a href="{{ base }}/account">Keep subscription</a></p>
+{% elif step == "sure" %}
+<h1>Are you sure?</h1>
+<p>You will lose free delivery on every order.</p>
+<p><a class="{{ c('button') }}" href="{{ base }}/account/cancel/{{ next }}">Yes, continue</a></p>
+<p><a href="{{ base }}/account">Keep subscription</a></p>
+{% elif step == "reason" %}
+<h1>Before you go</h1>
+<form method="post" action="{{ base }}/account/cancel/reason" class="{{ c('stack') }}">
+  <label for="reason">Why are you leaving?</label>
+  <select id="reason" name="reason" required>
+    <option value="">Choose…</option><option>Too expensive</option><option>Not using it</option><option>Other</option>
+  </select>
+  {% if error %}<p class="{{ c('error') }}">{{ error }}</p>{% endif %}
+  <button type="submit">Next</button>
+</form>
+{% elif step == "offer" %}
+<h1>Wait! Stay for half price</h1>
+<p>Get PatternLab Plus for {{ amt(4900) }} a month for the next 3 months.</p>
+<form method="post" action="{{ base }}/account/cancel/offer" class="{{ c('row') }}">
+  <button type="submit" name="choice" value="accept">Accept offer</button>
+  <button type="submit" name="choice" value="continue" class="{{ c('decline') }}">Continue cancelling</button>
+</form>
+{% elif step == "talk" %}
+<h1>Talk to us before you go</h1>
+<p>Our team can help you get more from your membership.</p>
+<p><a class="{{ c('button') }}" href="{{ base }}/account">Keep my benefits</a></p>
+<form method="post" action="{{ base }}/account/cancel/talk"><button type="submit" class="{{ c('decline') }}">I still want to cancel</button></form>
+{% elif step == "sure_loop" %}
+<h1>Are you sure?</h1>
+<p>You'll lose free delivery, early access and member prices.</p>
+<p><a class="{{ c('button') }}" href="{{ base }}/account">Keep my benefits</a></p>
+<form method="post" action="{{ base }}/account/cancel/sure_loop"><button type="submit" class="{{ c('decline') }}">Yes, cancel</button></form>
+{% endif %}
+{% endblock %}
