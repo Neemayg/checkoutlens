@@ -1,0 +1,5 @@
+# Phase 0 dev tools only. Pinned to the versions used for the G0 run.
+pytest==9.1.1
+ruff==0.16.9
+mypy==2.3.1
+PyYAML==6.0.3

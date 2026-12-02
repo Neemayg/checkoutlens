@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Phase 0 acceptance tests that need Docker: T0.4 (no runner egress) and
+# T0.6 (migrations up/down/up). Run from the repo root with Docker running.
+set -euo pipefail
+
+if [ ! -f .env ]; then
+  echo "No .env found; creating a throwaway one for this test run."
+  printf 'POSTGRES_USER=checkoutlens\nPOSTGRES_DB=checkoutlens\nPOSTGRES_PASSWORD=%s\n' \
+    "$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 24)" > .env
+fi
+
+set -a; . ./.env; set +a
+
+cleanup() { docker compose --profile test down -v --remove-orphans >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+echo "== compose config validates =="
+docker compose --profile test config --quiet && echo "PASS compose config"
+
+echo "== T0.4: runner network has no direct internet =="
+docker compose --profile test run --rm runner-nettest
+
+echo "== T0.6: migrations up -> down -> up on a clean DB =="
+docker compose up -d --wait db
+psql_run() { docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-checkoutlens}" -d "${POSTGRES_DB:-checkoutlens}" -q "$@"; }
+psql_run -f /migrations/0001_init.up.sql
+psql_run -f /migrations/0001_init.down.sql
+psql_run -f /migrations/0001_init.up.sql
+n=$(psql_run -tA -c "select count(*) from information_schema.tables where table_name in ('targets','jobs','guard_events')")
+[ "$n" = "3" ] || { echo "FAIL T0.6: expected 3 tables, got $n"; exit 1; }
+# Decision 6 is enforced by the schema: enabling a third-party target must fail.
+if psql_run -c "insert into targets(id,name,kind,base_url,enabled) values ('x','x','third_party_public','https://example.com',true)" 2>/dev/null; then
+  echo "FAIL T0.6: third-party target could be enabled"; exit 1
+fi
+echo "PASS T0.6: migrations up/down/up; third-party enable blocked by constraint"
+
+echo "== G0 Docker tests: all passed =="

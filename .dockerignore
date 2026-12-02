@@ -1,0 +1,16 @@
+.git
+.env
+.env.*
+artefacts/
+artifacts/
+traces/
+screenshots/
+test-results/
+*.har
+trace*.zip
+storage_state*.json
+*cookies*
+pgdata/
+node_modules/
+.venv/
+__pycache__/

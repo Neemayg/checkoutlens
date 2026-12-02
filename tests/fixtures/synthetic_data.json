@@ -1,0 +1,10 @@
+{
+  "_note": "Clearly fake values only. Phones use the 00000 prefix, which is not a valid Indian mobile series; emails use the reserved example.com domain (RFC 2606); pincodes are public postal codes, not personal data.",
+  "values": {
+    "names": ["Test Customer One", "Test Customer Two"],
+    "phones": ["+91 00000 00001", "+91 00000 00002"],
+    "emails": ["customer.one@example.com", "customer.two@example.com"],
+    "pincodes": ["110001", "560001", "400001"],
+    "address_lines": ["1 Test Street", "2 Sample Road"]
+  }
+}

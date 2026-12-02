@@ -1,0 +1,65 @@
+# CheckoutLens — Phase 0 infrastructure only.
+# Networks:
+#   app_net    internal: API/worker <-> Postgres. No internet route.
+#   runner_net internal: browser runner. No internet route; its ONLY way out
+#              will be the egress proxy (selected and implemented in Phase 3).
+#   egress_net the only network with an outside route; only the proxy joins it.
+name: checkoutlens
+
+services:
+  db:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-checkoutlens}
+      POSTGRES_DB: ${POSTGRES_DB:-checkoutlens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
+    # No published ports: app_net is internal, and Phase 0 talks to Postgres via
+    # `docker compose exec`. If host access is ever needed, bind 127.0.0.1 only.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/migrations:/migrations:ro
+    networks: [app_net]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-checkoutlens} -d ${POSTGRES_DB:-checkoutlens}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # PLACEHOLDER. Not a proxy yet: it forwards nothing. Phase 3 replaces it with
+  # an evaluated, maintained SSRF-aware egress proxy (decision: no custom proxy
+  # without first evaluating existing options).
+  proxy:
+    image: busybox:1.36   # placeholder, never started in G0; pin to a digest when first pulled (Phase 3 replaces it)
+    command: ["sh", "-c", "echo 'egress proxy placeholder (Phase 3)'; sleep infinity"]
+    networks: [runner_net, egress_net]
+
+  # Test-only service for acceptance test T0.4: proves the runner network has
+  # no direct internet route. Exits 0 when the connection FAILS (expected).
+  runner-nettest:
+    image: mcr.microsoft.com/playwright/python:v1.64.1-noble@sha256:330d401ae23c905896a0c26c66c36fc971b621519e7b11b435a8328d7bf6e031
+    profiles: ["test"]
+    init: true
+    user: pwuser
+    networks: [runner_net]
+    command:
+      - python3
+      - -c
+      - |
+        import sys, urllib.request
+        try:
+            urllib.request.urlopen("https://example.com", timeout=8)
+        except Exception as exc:
+            print(f"PASS T0.4: no direct egress from runner_net ({type(exc).__name__})")
+            sys.exit(0)
+        print("FAIL T0.4: runner_net reached the internet directly")
+        sys.exit(1)
+
+networks:
+  app_net:
+    internal: true
+  runner_net:
+    internal: true
+  egress_net: {}
+
+volumes:
+  pgdata: {}

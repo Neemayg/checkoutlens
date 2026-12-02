@@ -1,0 +1,59 @@
+# --- Secrets and local config (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+secrets/
+
+# --- Browser data and audit evidence (never commit) ---
+artefacts/
+artifacts/
+traces/
+screenshots/
+playwright-report/
+test-results/
+*.har
+trace*.zip
+*.trace
+storage_state*.json
+*cookies*.json
+*cookies*.txt
+browser-profile/
+user-data-dir/
+
+# --- Databases and dumps ---
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.sql.gz
+pgdata/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# --- Node ---
+node_modules/
+.next/
+out/
+
+# --- OS / editor ---
+.DS_Store
+.idea/
+.vscode/
+
+# Local test logs
+g0-run.log
