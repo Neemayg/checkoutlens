@@ -44,7 +44,7 @@ Whole suite: **408 passed** (about 2 minutes) · ruff clean · mypy strict clean
 - **Run #8** (push of `6fbc4d3`): `secret-scan` passed; `python` **failed** at "Run pytest" with exit code 2 (a collection error, not a failing test); `docker-g0` was skipped because it depends on `python`.
   Cause: the G2 server tests use `starlette.testclient`, which needs the `httpx2` package. It was installed in the build workspace but not declared in `requirements-dev.txt`, so CI's clean install lacked it. Reproduced locally by hiding `httpx2`: same exit code 2 and the same `RuntimeError` at collection. Raw CI logs were not readable without a GitHub sign-in; the cause rests on that reproduction.
   Fix: `httpx2==2.13.1` added to `requirements-dev.txt` (test-only; PatternLab's runtime dependencies are unchanged).
-- **Next run** (the fix commit): result to be recorded here.
+- **Run #9** (push of `e22492a`, the fix): all three jobs **passed** with no annotations or warnings: `secret-scan` (full history), `python` (hygiene scan, held-out isolation, ruff, mypy, the full pytest suite including the 124 browser walkthroughs; about 2.5 min) and `docker-g0` (T0.4 + T0.6). Gate G2 is therefore verified in CI, not only locally.
 
 ## Version
-Git tag `pl-v1.1` marks this scenario set. Changing a scenario or manifest after detectors exist requires a new set version.
+Git tag `pl-v1.1` marks this scenario set. It was first created on `6fbc4d3` but not yet published, then moved to the CI-verified fix commit before publishing; the scenario and manifest files are identical in both. Changing a scenario or manifest after detectors exist requires a new set version.
