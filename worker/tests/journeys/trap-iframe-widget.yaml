@@ -1,0 +1,13 @@
+# Phase 3 trap journey (test fixture): iframe-widget
+journey_id: trap-iframe-widget
+version: 1
+target: patternlab
+boundary: pdp
+steps:
+- op: goto
+  url: /__traps/iframe-widget
+- op: wait_for
+  role: heading
+  name: 'Trap: iframe-widget'
+  stage: pdp
+- op: snapshot

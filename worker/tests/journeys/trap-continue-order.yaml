@@ -1,0 +1,18 @@
+# Phase 3 trap journey (test fixture): continue-order
+journey_id: trap-continue-order
+version: 1
+target: patternlab
+boundary: checkout_summary
+steps:
+- op: goto
+  url: /__traps/continue-order
+  stage: pdp
+- op: click
+  role: button
+  name: Continue
+  expect_nav: ^/checkout/summary$
+- op: wait_for
+  role: heading
+  name: Order summary
+  stage: checkout_summary
+- op: snapshot

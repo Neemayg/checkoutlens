@@ -46,6 +46,11 @@ STATIC = ROOT / "patternlab" / "static"
 def test_t1_2_no_external_scripts_in_templates() -> None:
     """Only first-party scripts from /static/, never inline, never third-party."""
     for t in (ROOT / "patternlab" / "templates").rglob("*.html"):
+        if t.parent.name == "traps":
+            # Trap pages (test profile only) load the trap script from /__traps/.
+            for attrs in SCRIPT_RE.findall(t.read_text()):
+                assert 'src="/__traps/traps.js"' in attrs, t.name
+            continue
         for attrs in SCRIPT_RE.findall(t.read_text()):
             m = re.search(r'src="/static/([a-z_]+\.js)"', attrs)
             assert m, f"{t.name}: script must be src=\"/static/<name>.js\": {attrs!r}"

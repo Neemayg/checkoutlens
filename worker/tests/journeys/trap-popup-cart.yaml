@@ -1,0 +1,14 @@
+# Phase 3 trap journey (test fixture): popup-cart
+journey_id: trap-popup-cart
+version: 1
+target: patternlab
+boundary: checkout_summary
+steps:
+- op: goto
+  url: /__traps/popup-cart
+  stage: pdp
+- op: wait_for
+  role: heading
+  name: Order summary
+  stage: checkout_summary
+- op: snapshot

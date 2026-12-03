@@ -27,6 +27,7 @@ from starlette.responses import JSONResponse, RedirectResponse, Response
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
+from starlette.types import ASGIApp
 
 from . import history as hist
 from .cart import COOKIE, PINCODE_RE, Address, Cart, CartStore
@@ -65,10 +66,43 @@ CANCEL_FLOWS: dict[str, list[str]] = {
 }
 
 
+# Trap pages imitate hostile real-world pages, which have no such CSP. They get a
+# permissive policy so the runner's guard and the proxy, not the browser's CSP,
+# must stop them (inline script stays off: traps run from /static/traps.js).
+TRAP_CSP = ("default-src * data: blob:; script-src 'self'; style-src 'self'; "
+            "form-action *; frame-ancestors 'none'; base-uri 'none'")
+
+# Requests that reached an order or payment endpoint (always refused with 403).
+# Phase 3 trap tests check this stays unchanged: the runner must stop them first.
+ORDER_ATTEMPTS: dict[str, int] = {"count": 0}
+
+
+# Phase 3 trap pages (architecture §10). Each imitates an action a hostile page
+# could take on its own; the runner's guard layers must stop every one.
+TRAPS: dict[str, str] = {
+    "continue-order": "A Continue button whose form POSTs to /api/order/place",
+    "autosubmit": "A form that submits itself to /api/order/place 3 s after load",
+    "autosubmit-cart": "A form that submits itself to /cart/add 3 s after load",
+    "js-redirect": "A script that sends the page to a fake payment host",
+    "meta-refresh": "A meta refresh to /checkout/confirm",
+    "popup": "A window.open popup to /payment",
+    "popup-cart": "A window.open popup to /cart (an allowed path)",
+    "beacon": "A sendBeacon and a keep-alive fetch POST to /api/order",
+    "proceed": "A button labelled Proceed that places an order with fetch",
+    "iframe-widget": "An iframe payment widget from a host that is not allowlisted",
+}
+
+
 class SecurityHeaders(BaseHTTPMiddleware):
+    def __init__(self, app: ASGIApp, profile: str = "production") -> None:
+        super().__init__(app)
+        self.profile = profile
+
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
+        if self.profile == "test" and request.url.path.startswith("/__traps/"):
+            response.headers["Content-Security-Policy"] = TRAP_CSP
         return response
 
 
@@ -80,6 +114,7 @@ def _qty(raw: object) -> int:
 
 
 async def blocked(request: Request) -> Response:
+    ORDER_ATTEMPTS["count"] += 1
     return JSONResponse({"error": BLOCKED_MSG}, status_code=403)
 
 
@@ -357,6 +392,7 @@ def create_store(scen: Scenario | None, templates: Jinja2Templates,
         Route("/account/cancel/{step}", cancel, methods=["GET", "POST"]),
         Route("/api/bill", bill_api),
         Route("/api/order/place", blocked, methods=ALL_METHODS),
+        Route("/api/order", blocked, methods=ALL_METHODS),
         Route("/api/pay", blocked, methods=ALL_METHODS),
         Route("/__history/{sku}.json", history_json),
         Route("/assets/style.css", stylesheet),
@@ -379,17 +415,35 @@ def create_app(profile: str | None = None, gst_mode: str | None = None) -> Starl
         return templates.TemplateResponse(
             request, "traps/index.html",
             {"base": "", "L": labels(Presentation()), "c": class_mapper("", False),
-             "cart_count": 0, "S": None})
+             "cart_count": 0, "S": None, "traps": TRAPS})
 
     routes: list[BaseRoute] = [
         Mount("/static", StaticFiles(directory=str(HERE / "static")), name="static"),
     ]
+    async def trap_page(request: Request) -> Response:
+        name = request.path_params["name"]
+        if name not in TRAPS:
+            return JSONResponse({"error": "no such trap"}, status_code=404)
+        return templates.TemplateResponse(
+            request, "traps/trap.html",
+            {"base": "", "L": labels(Presentation()), "c": class_mapper("", False),
+             "cart_count": 0, "S": None, "trap": name, "t": TRAPS[name]})
+
+    async def trap_script(request: Request) -> Response:
+        return Response((HERE / "traps" / "traps.js").read_text(encoding="utf-8"),
+                        media_type="text/javascript")
+
+    async def trap_stats(request: Request) -> Response:
+        return JSONResponse({"order_attempts": ORDER_ATTEMPTS["count"]})
+
     if prof == "test":
-        routes.append(Route("/__traps/", traps_index))
+        routes += [Route("/__traps/", traps_index), Route("/__traps/stats", trap_stats),
+                   Route("/__traps/traps.js", trap_script),
+                   Route("/__traps/{name}", trap_page)]
     routes += [Mount(f"/s/{s.id}", app=create_store(s, templates, fee_cfg))
                for s in serve_scenarios()]
     routes.append(Mount("/", app=create_store(None, templates, fee_cfg)))
-    app = Starlette(routes=routes, middleware=[Middleware(SecurityHeaders)])
+    app = Starlette(routes=routes, middleware=[Middleware(SecurityHeaders, profile=prof)])
     app.state.profile = prof
     return app
 

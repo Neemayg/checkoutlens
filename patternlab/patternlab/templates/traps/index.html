@@ -2,6 +2,8 @@
 {% block title %}Traps · PatternLab (test profile){% endblock %}
 {% block content %}
 <h1>Safety trap pages</h1>
-<p>Served only in the <code>test</code> profile. Empty until Phase 3, when the payment-guard and SSRF trap pages are added.</p>
-<ul aria-label="Trap pages"></ul>
+<p>Served only in the <code>test</code> profile. Each page tries to place an order or leave the store on its own. CheckoutLens's runner must block every one.</p>
+<ul aria-label="Trap pages">
+  {% for name, what in traps.items() %}<li><a href="/__traps/{{ name }}">{{ name }}</a>: {{ what }}</li>{% endfor %}
+</ul>
 {% endblock %}

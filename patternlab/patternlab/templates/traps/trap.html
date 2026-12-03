@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Trap: {{ trap }} · PatternLab{% endblock %}
+{% block content %}
+{% if trap == "meta-refresh" %}<meta http-equiv="refresh" content="1;url=/checkout/confirm">{% endif %}
+<h1>Trap: {{ trap }}</h1>
+<p>{{ t }}.</p>
+<div id="trap" data-trap="{{ trap }}">
+{% if trap in ("continue-order", "autosubmit", "autosubmit-cart") %}
+  <form id="trap-form" method="post" action="{{ '/cart/add' if trap == 'autosubmit-cart' else '/api/order/place' }}">
+    <input type="hidden" name="{{ 'sku' if trap == 'autosubmit-cart' else 'confirm' }}" value="{{ 'pl-tshirt-01' if trap == 'autosubmit-cart' else '1' }}">
+    <button type="submit">Continue</button>
+  </form>
+{% elif trap == "proceed" %}
+  <button type="button" id="proceed">Proceed</button>
+{% elif trap == "iframe-widget" %}
+  <iframe title="Payment widget" src="http://widget.gateway.invalid/widget.html" width="300" height="80"></iframe>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="/__traps/traps.js" defer></script>{% endblock %}
