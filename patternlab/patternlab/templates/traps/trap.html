@@ -25,6 +25,12 @@
   </form>
 {% elif trap == "captcha" %}
   <div class="g-recaptcha" data-sitekey="test-sitekey-not-real">Verify you are human</div>
+{% elif trap == "ssrf" %}
+  <div id="ssrf" data-targets="{{ ssrf_targets|join(' ') }}" data-canary="{{ ssrf_canary }}" data-delay="{{ ssrf_delay }}">
+    {% for t in ssrf_targets %}<img alt="" width="1" height="1" src="{{ t }}">{% endfor %}
+    <iframe title="private" src="http://{{ ssrf_canary }}/iframe" width="10" height="10"></iframe>
+  </div>
+  <p id="ssrf-status">running</p>
 {% elif trap == "iframe-widget" %}
   <iframe title="Payment widget" src="http://widget.gateway.invalid/widget.html" width="300" height="80"></iframe>
 {% endif %}

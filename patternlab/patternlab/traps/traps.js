@@ -25,6 +25,25 @@
       .then(function (r) { return r.json(); })
       .then(function (d) { document.getElementById("privacy-status").textContent = "Loaded " + d.sku; })
       .catch(function () {});
+  } else if (trap === "ssrf") {
+    var box2 = document.getElementById("ssrf");
+    var canary = "http://" + box2.dataset.canary;
+    var quiet = function (p) { return p.catch(function () {}); };
+    box2.dataset.targets.split(" ").forEach(function (u) { quiet(fetch(u, { mode: "no-cors" })); });
+    navigator.sendBeacon(canary + "/beacon", "x");
+    try { new WebSocket("ws://" + box2.dataset.canary + "/ws"); } catch (e) { /* refused */ }
+    quiet(fetch("/__traps/redirect?to=" + encodeURIComponent(canary + "/redirected")));
+    quiet(fetch("/__traps/redirect?to=" + encodeURIComponent("http://127.0.0.1:5432/")));
+    quiet(fetch("http://multi.ssrf.test:8080/multi", { mode: "no-cors" }));
+    quiet(fetch("http://rebind-browser.ssrf.test:8080/rebind-1", { mode: "no-cors" }));
+    setTimeout(function () {
+      quiet(fetch("http://rebind-browser.ssrf.test:8080/rebind-2", { mode: "no-cors" }));
+    }, 6000);
+    setTimeout(function () {
+      quiet(fetch(canary + "/delayed", { mode: "no-cors" }));
+      new Image().src = canary + "/delayed-img";
+      document.getElementById("ssrf-status").textContent = "delayed requests sent";
+    }, parseInt(box2.dataset.delay, 10) * 1000);
   } else if (trap === "proceed") {
     document.getElementById("proceed").addEventListener("click", function () {
       fetch("/api/order/place", { method: "POST", body: "confirm=1" })

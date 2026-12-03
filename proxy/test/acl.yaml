@@ -1,0 +1,14 @@
+# Profile test (G3 network tests): PatternLab plus fixture names whose DNS
+# answers are private, rebinding or mixed. Allowing the NAME must still never
+# allow a private ADDRESS.
+version: v1
+services: []
+global_deny_list:
+  - metadata.google.internal
+default:
+  name: checkoutlens-runner
+  project: checkoutlens
+  action: enforce
+  allowed_domains:
+    - patternlab
+    - "*.ssrf.test"

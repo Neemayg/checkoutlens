@@ -59,3 +59,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
       - name: T0.4 + T0.6 (no runner egress; migrations up/down/up)
         run: bash scripts/g0_docker_tests.sh
+
+  docker-g3:
+    runs-on: ubuntu-latest
+    needs: python
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+      - name: T3.1 via proxy, T3.8-T3.16 (Smokescreen egress proxy, SSRF fixtures, canary)
+        run: bash scripts/g3_docker_tests.sh

@@ -1,0 +1,73 @@
+# G3 network test stack (Phase 3, tests T3.1 via proxy and T3.8-T3.16).
+# Use only with scripts/g3_docker_tests.sh:
+#   docker compose -f docker-compose.yml -f docker-compose.g3.yml --profile g3 ...
+# lab_net is internal and holds fixed private addresses: PatternLab .10, the
+# canary .20 (which must never receive a request) and the fake resolver .53.
+services:
+  proxy:
+    profiles: ["g3"]
+    command: ["--config-file", "/etc/smokescreen-test/config.yaml",
+              "--egress-acl-file", "/etc/smokescreen-test/acl.yaml",
+              "--listen-ip", "0.0.0.0", "--listen-port", "4750"]
+    volumes:
+      - ./proxy/test:/etc/smokescreen-test:ro
+    networks: [runner_net, egress_net, lab_net]
+
+  proxy-prod:
+    image: ghcr.io/stripe/smokescreen:v1.0.1
+    profiles: ["g3"]
+    command: ["--config-file", "/etc/smokescreen/config.yaml",
+              "--egress-acl-file", "/etc/smokescreen/acl.yaml",
+              "--listen-ip", "0.0.0.0", "--listen-port", "4750"]
+    volumes:
+      - ./proxy/prod:/etc/smokescreen:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [runner_net, lab_net]
+
+  patternlab:
+    build: {context: ., dockerfile: docker/patternlab.Dockerfile}
+    profiles: ["g3"]
+    networks:
+      lab_net: {ipv4_address: 172.31.213.10}
+
+  canary:
+    image: mcr.microsoft.com/playwright/python:v1.64.1-noble@sha256:330d401ae23c905896a0c26c66c36fc971b621519e7b11b435a8328d7bf6e031
+    profiles: ["g3"]
+    user: pwuser
+    command: ["python3", "-u", "/g3/canary.py", "8080"]
+    volumes: ["./tests/g3:/g3:ro"]
+    networks:
+      lab_net: {ipv4_address: 172.31.213.20}
+
+  fakedns:
+    image: mcr.microsoft.com/playwright/python:v1.64.1-noble@sha256:330d401ae23c905896a0c26c66c36fc971b621519e7b11b435a8328d7bf6e031
+    profiles: ["g3"]
+    command: ["python3", "-u", "/g3/fakedns.py"]
+    volumes: ["./tests/g3:/g3:ro"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    networks:
+      lab_net: {ipv4_address: 172.31.213.53}
+
+  probe:
+    build: {context: ., dockerfile: docker/runner.Dockerfile}
+    profiles: ["g3"]
+    init: true
+    environment:
+      PROXY: http://proxy:4750
+      PROXY_PROD: http://proxy-prod:4750
+      PATTERNLAB: http://patternlab:3000
+      SSRF_DELAY: "30"
+    volumes: [".:/repo:ro"]
+    command: ["python3", "-u", "/repo/tests/g3/probe.py"]
+    networks: [runner_net]
+    depends_on: [proxy, proxy-prod, patternlab, canary, fakedns]
+
+networks:
+  lab_net:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.213.0/24

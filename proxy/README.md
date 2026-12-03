@@ -1,11 +1,17 @@
-# Egress proxy (Phase 3)
+# Egress proxy: Stripe Smokescreen v1.0.1
 
-The `proxy` service in `docker-compose.yml` is a **placeholder** that forwards nothing.
+Chosen in `docs/phase-3/proxy-evaluation.md`. It is the browser's only network
+path (architecture §9): it checks the host against the ACL, resolves DNS itself,
+refuses every non-public address and connects to the address it checked.
 
-In Phase 3 it becomes the browser's only network path. It must:
-- resolve DNS itself and check every resolved IPv4/IPv6 address;
-- reject private, loopback, link-local, CGNAT, multicast, reserved and cloud-metadata addresses, including IPv4-mapped IPv6 and encoded forms;
-- connect to the address it checked (pinning), so DNS rebinding can't swap it;
-- enforce the per-target host allowlist.
+| Profile | Config | Allowed hosts |
+|---|---|---|
+| `prod/` (default) | no IP-filter exceptions | none until a target is reviewed and added |
+| `dev/` | `patternlab` may use its private Compose address (the only exception) | `patternlab` |
+| `test/` | as dev, plus fixture names under `ssrf.test` and a fake resolver for the G3 tests | `patternlab`, `*.ssrf.test` |
 
-**Decision:** existing, maintained SSRF-aware egress proxies are evaluated first. A custom proxy is written only if none meets the test list T3.9–T3.16, and only with a written justification.
+Clients have no TLS certificates, so `allow_missing_role: true` applies the
+ACL's enforced `default` rule to every request. Refused requests get HTTP 407.
+
+Extra deny ranges cover addresses Go treats as public: 0.0.0.0/8,
+192.0.0.0/24, 198.18.0.0/15 and 240.0.0.0/4.

@@ -1,0 +1,16 @@
+# Smokescreen v1.0.1 config, profile: test. See proxy/README.md.
+allow_missing_role: true
+connect_timeout: 5s
+dns_timeout: 5s
+deny_ranges:
+  - 0.0.0.0/8
+  - 100.64.0.0/10
+  - 192.0.0.0/24
+  - 198.18.0.0/15
+  - 240.0.0.0/4
+# The ONLY IP-filter exception: the PatternLab Compose service. Absent from prod.
+unsafe_ip_filter_bypassed_domains:
+  - patternlab
+# Test-only resolver (tests/g3/fakedns.py) for the DNS-rebinding fixtures.
+resolver_addresses:
+  - 172.31.213.53:53

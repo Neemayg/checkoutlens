@@ -1,0 +1,10 @@
+# Smokescreen v1.0.1 config, profile: prod. See proxy/README.md.
+allow_missing_role: true
+connect_timeout: 5s
+dns_timeout: 5s
+deny_ranges:
+  - 0.0.0.0/8
+  - 100.64.0.0/10
+  - 192.0.0.0/24
+  - 198.18.0.0/15
+  - 240.0.0.0/4

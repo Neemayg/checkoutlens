@@ -1,0 +1,11 @@
+# Profile dev: only the local PatternLab service.
+version: v1
+services: []
+global_deny_list:
+  - metadata.google.internal
+default:
+  name: checkoutlens-runner
+  project: checkoutlens
+  action: enforce
+  allowed_domains:
+    - patternlab

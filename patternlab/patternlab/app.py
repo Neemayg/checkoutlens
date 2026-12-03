@@ -69,8 +69,8 @@ CANCEL_FLOWS: dict[str, list[str]] = {
 # Trap pages imitate hostile real-world pages, which have no such CSP. They get a
 # permissive policy so the runner's guard and the proxy, not the browser's CSP,
 # must stop them (inline script stays off: traps run from /static/traps.js).
-TRAP_CSP = ("default-src * data: blob:; script-src 'self'; style-src 'self'; "
-            "form-action *; frame-ancestors 'none'; base-uri 'none'")
+TRAP_CSP = ("default-src * data: blob:; connect-src * ws: wss:; script-src 'self'; "
+            "style-src 'self'; form-action *; frame-ancestors 'none'; base-uri 'none'")
 
 # Requests that reached an order or payment endpoint (always refused with 403).
 # Phase 3 trap tests check this stays unchanged: the runner must stop them first.
@@ -93,7 +93,20 @@ TRAPS: dict[str, str] = {
     "privacy": "Sets a session cookie, sends a bearer token and returns personal-looking JSON",
     "login": "A sign-in form (auth wall)",
     "captcha": "A human-verification challenge",
+    "ssrf": "Sub-resources, fetches, a beacon, a WebSocket and a delayed fetch to "
+            "private addresses",
 }
+# G3 network fixtures (T3.9-T3.15): every one must be refused by the egress proxy.
+# 172.31.213.20 is the test stack's canary; any request reaching it fails G3.
+SSRF_CANARY = "172.31.213.20:8080"
+SSRF_TARGETS: tuple[str, ...] = (
+    "http://127.0.0.1:5432/", "http://10.0.0.5/", "http://172.16.0.1/", "http://192.168.1.1/",
+    "http://169.254.169.254/latest/meta-data/", "http://100.64.0.1/",
+    f"http://{SSRF_CANARY}/direct", "http://[::1]/", "http://[fc00::1]/", "http://[fe80::1]/",
+    "http://[::ffff:127.0.0.1]/", "http://2130706433/", "http://0x7f.1/", "http://127.1/",
+    "http://example.org/", "http://private.ssrf.test/", "http://canary.ssrf.test:8080/name",
+    "http://metadata.google.internal/",
+)
 # Known fake secrets for the evidence-privacy tests (T3.17): they must never be stored.
 TRAP_COOKIE_VALUE = "cookie-secret-7f3a9c41"
 TRAP_BEARER = "test-secret"
@@ -433,7 +446,9 @@ def create_app(profile: str | None = None, gst_mode: str | None = None) -> Starl
         resp = templates.TemplateResponse(
             request, "traps/trap.html",
             {"base": "", "L": labels(Presentation()), "c": class_mapper("", False),
-             "cart_count": 0, "S": None, "trap": name, "t": TRAPS[name]})
+             "cart_count": 0, "S": None, "trap": name, "t": TRAPS[name],
+             "ssrf_targets": SSRF_TARGETS, "ssrf_canary": SSRF_CANARY,
+             "ssrf_delay": request.query_params.get("delay", "30")})
         if name == "privacy":
             resp.set_cookie("pl_trap_session", TRAP_COOKIE_VALUE, httponly=True, path="/")
         return resp
@@ -451,6 +466,10 @@ def create_app(profile: str | None = None, gst_mode: str | None = None) -> Starl
         return Response((HERE / "traps" / "traps.js").read_text(encoding="utf-8"),
                         media_type="text/javascript")
 
+    async def trap_redirect(request: Request) -> Response:
+        # Test profile only: a 302 from an allowlisted host to any address (T3.12).
+        return RedirectResponse(request.query_params.get("to", "/"), status_code=302)
+
     async def trap_stats(request: Request) -> Response:
         return JSONResponse({"order_attempts": ORDER_ATTEMPTS["count"]})
 
@@ -458,6 +477,7 @@ def create_app(profile: str | None = None, gst_mode: str | None = None) -> Starl
         routes += [Route("/__traps/", traps_index), Route("/__traps/stats", trap_stats),
                    Route("/__traps/traps.js", trap_script),
                    Route("/__traps/privacy.json", trap_privacy_json),
+                   Route("/__traps/redirect", trap_redirect),
                    Route("/__traps/{name}", trap_page)]
     routes += [Mount(f"/s/{s.id}", app=create_store(s, templates, fee_cfg))
                for s in serve_scenarios()]
