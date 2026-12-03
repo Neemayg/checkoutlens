@@ -18,7 +18,9 @@ docker compose version
 
 echo "== pull Smokescreen and record its digest (pin it in docker-compose*.yml) =="
 out=$(docker pull -q ghcr.io/stripe/smokescreen:v1.0.1 2>&1) || { note "could not pull Smokescreen: $(echo "$out" | tail -2 | tr '\n' ' ')"; exit 1; }
-docker image inspect --format 'smokescreen digest: {{index .RepoDigests 0}}' ghcr.io/stripe/smokescreen:v1.0.1
+digest=$(docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/stripe/smokescreen:v1.0.1)
+echo "smokescreen digest: $digest"
+[ "${GITHUB_ACTIONS:-}" = "true" ] && echo "::notice title=Smokescreen digest::$digest"
 
 echo "== build test images =="
 $C build patternlab probe > /tmp/g3-build.log 2>&1 || { tail -30 /tmp/g3-build.log; note "image build: $(grep -iE 'error|failed' /tmp/g3-build.log | tail -3 | tr '\n' ' ')"; exit 1; }
