@@ -40,7 +40,14 @@ $C run --rm probe 2>&1 | tee /tmp/g3-probe.log; probe_rc=${PIPESTATUS[0]}
 if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
   grep '^FAIL' /tmp/g3-probe.log | head -40 | while read -r line; do echo "::error title=G3 probe::$line"; done
 fi
-[ "$probe_rc" -eq 0 ] || { echo "FAIL probe reported failures (exit $probe_rc)"; fail=1; }
+if [ "$probe_rc" -ne 0 ]; then
+  fail=1
+  if ! grep -q '^FAIL' /tmp/g3-probe.log; then
+    note "probe exited $probe_rc without results: $(tail -8 /tmp/g3-probe.log | tr '\n' ' ' | cut -c1-900)"
+  else
+    echo "FAIL probe reported failures (exit $probe_rc)"
+  fi
+fi
 
 echo "== canary: must have received nothing =="
 hits=$($C logs --no-color canary | grep -c "CANARY-HIT" || true)
@@ -57,5 +64,8 @@ echo "== proxy decisions (allow=false expected for every fixture) =="
 $C logs --no-color proxy | sed 's/^[^|]*| //' | grep -o '"allow":[a-z]*,[^}]*"decision_reason":"[^"]*"' | sort | uniq -c | sort -rn | head -40
 $C logs --no-color proxy-prod | sed 's/^[^|]*| //' | grep -o '"decision_reason":"[^"]*"' | sort | uniq -c | head -10
 
-if [ "$fail" -eq 0 ]; then echo "== G3 Docker network tests: all passed =="; else echo "== G3 Docker network tests: FAILED =="; fi
+summary=$(grep -E '^\{"checks"' /tmp/g3-probe.log | tail -1)
+if [ "$fail" -eq 0 ]; then echo "== G3 Docker network tests: all passed $summary =="
+  [ "${GITHUB_ACTIONS:-}" = "true" ] && echo "::notice title=G3::all passed $summary"
+else echo "== G3 Docker network tests: FAILED $summary =="; fi
 exit $fail
