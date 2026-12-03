@@ -40,7 +40,7 @@ SECURITY_HEADERS = {
 
 def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                admin_token: str | None = None) -> FastAPI:
-    dsn = dsn or os.environ.get("DATABASE_URL", "")
+    dsn = dsn if dsn is not None else os.environ.get("DATABASE_URL", "")
     root = (artefact_root or Path(os.environ.get("CL_ARTEFACT_ROOT", "artefacts"))).resolve()
     token = admin_token if admin_token is not None else os.environ.get("CL_ADMIN_TOKEN", "")
     if len(token) < MIN_TOKEN_LEN:
