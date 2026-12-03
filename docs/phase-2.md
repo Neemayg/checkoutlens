@@ -41,7 +41,10 @@ Whole suite: **408 passed** (about 2 minutes) · ruff clean · mypy strict clean
 - Unchanged from earlier phases: the official Gazette PDF is still pending; the proxy is a placeholder and the proxy-bypass protection is untested (Phase 3); third-party targets stay disabled until the complete G3 gate passes; nothing is deployed.
 
 ## CI
-Not yet run for this commit. Status will be recorded here after the next manual run.
+- **Run #8** (push of `6fbc4d3`): `secret-scan` passed; `python` **failed** at "Run pytest" with exit code 2 (a collection error, not a failing test); `docker-g0` was skipped because it depends on `python`.
+  Cause: the G2 server tests use `starlette.testclient`, which needs the `httpx2` package. It was installed in the build workspace but not declared in `requirements-dev.txt`, so CI's clean install lacked it. Reproduced locally by hiding `httpx2`: same exit code 2 and the same `RuntimeError` at collection. Raw CI logs were not readable without a GitHub sign-in; the cause rests on that reproduction.
+  Fix: `httpx2==2.13.1` added to `requirements-dev.txt` (test-only; PatternLab's runtime dependencies are unchanged).
+- **Next run** (the fix commit): result to be recorded here.
 
 ## Version
 Git tag `pl-v1.1` marks this scenario set. Changing a scenario or manifest after detectors exist requires a new set version.
