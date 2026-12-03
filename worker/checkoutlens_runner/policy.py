@@ -37,8 +37,22 @@ def host_matches(netloc: str, hostname: str, allowed: frozenset[str]) -> bool:
     return netloc.lower() in allowed or hostname.lower() in allowed
 
 
+def relative_path(path: str, prefix: str) -> str | None:
+    """`path` relative to the target's base path `prefix` (e.g. /s/sc-1a2b3c), or
+    None when it lies outside it. Journey patterns are matched against this."""
+    path = path or "/"
+    prefix = prefix.rstrip("/")
+    if not prefix:
+        return path
+    if path == prefix:
+        return "/"
+    if path.startswith(prefix + "/"):
+        return path[len(prefix):]
+    return None
+
+
 def decide(method: str, url: str, allowed_hosts: frozenset[str],
-           step_allows: tuple[Allowed, ...]) -> Verdict:
+           step_allows: tuple[Allowed, ...], path_prefix: str = "") -> Verdict:
     parts = urlsplit(url)
     if parts.scheme in ("data", "blob", "about"):
         return "allow" if method.upper() in SAFE_METHODS else "denied_method"
@@ -53,6 +67,7 @@ def decide(method: str, url: str, allowed_hosts: frozenset[str],
     m = method.upper()
     if m in SAFE_METHODS:
         return "allow"
-    if any(a.method == m and a.path_re.fullmatch(parts.path or "/") for a in step_allows):
+    rel = relative_path(parts.path, path_prefix)
+    if rel is not None and any(a.method == m and a.path_re.fullmatch(rel) for a in step_allows):
         return "allow"
     return "denied_method"

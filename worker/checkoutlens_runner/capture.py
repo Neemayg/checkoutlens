@@ -20,9 +20,10 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Page, Response
 
-from .redact import REDACTION_VERSION, redact_aria, redact_body, redact_url
+from .redact import REDACTION_VERSION, redact_aria, redact_body, redact_strings, redact_url
 
 DEFAULT_RETENTION_S = 30 * 24 * 3600
+EXTRACT_JS = (Path(__file__).parent / "extract.js").read_text(encoding="utf-8")
 MASK_SELECTOR = "input, select, textarea, [data-cl-mask]"
 
 
@@ -98,9 +99,18 @@ class ArtefactStore:
         return [asdict(a) for a in self.artefacts]
 
 
+SETTLE_MS = 5_000
+
+
 def capture_snapshot(page: Page, store: ArtefactStore | None, idx: int) -> dict[str, Any]:
+    # Let client-side rendering (for example a bill fetched as JSON) finish first.
+    try:
+        page.wait_for_load_state("networkidle", timeout=SETTLE_MS)
+    except Exception:  # noqa: S110 - a page that keeps polling is captured as it is
+        pass
     aria = redact_aria(page.locator("body").aria_snapshot())
-    snap: dict[str, Any] = {"title": page.title(), "aria": aria}
+    snap: dict[str, Any] = {"title": page.title(), "aria": aria,
+                            "dom": redact_strings(page.evaluate(EXTRACT_JS))}
     if store is not None:
         png = page.screenshot(full_page=True, mask=[page.locator(MASK_SELECTOR)],
                               mask_color="#000000", animations="disabled")

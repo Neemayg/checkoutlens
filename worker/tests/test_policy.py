@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from checkoutlens_runner.policy import Allowed, decide
+from checkoutlens_runner.policy import Allowed, decide, relative_path
 
 HOSTS = frozenset({"shop.test:8000"})
 ADD = (Allowed("POST", re.compile(r"^/cart/add$")),)
@@ -31,3 +31,20 @@ ADD = (Allowed("POST", re.compile(r"^/cart/add$")),)
 ])
 def test_decide(method: str, url: str, allows: tuple[Allowed, ...], verdict: str) -> None:
     assert decide(method, url, HOSTS, allows) == verdict
+
+
+@pytest.mark.parametrize(("path", "prefix", "rel"), [
+    ("/s/sc-1/cart", "/s/sc-1", "/cart"), ("/s/sc-1", "/s/sc-1", "/"),
+    ("/cart", "/s/sc-1", None), ("/s/sc-12/cart", "/s/sc-1", None), ("/cart", "", "/cart"),
+])
+def test_relative_path(path: str, prefix: str, rel: str | None) -> None:
+    assert relative_path(path, prefix) == rel
+
+
+def test_allow_requests_relative_to_target_base() -> None:
+    hosts = frozenset({"shop.test:8000"})
+    url = "http://shop.test:8000/s/sc-1/cart/add"
+    assert decide("POST", url, hosts, ADD, "/s/sc-1") == "allow"
+    # The same path in another store under the same host is not allowed.
+    other = "http://shop.test:8000/cart/add"
+    assert decide("POST", other, hosts, ADD, "/s/sc-1") == "denied_method"

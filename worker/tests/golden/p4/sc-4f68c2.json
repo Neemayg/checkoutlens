@@ -1,0 +1,134 @@
+{
+ "desktop_1366": {
+  "controls": [],
+  "first_seen": {
+   "delivery": "checkout_summary",
+   "item:notebook pack (5)": "cart"
+  },
+  "ledger": [
+   {
+    "hidden": [],
+    "lines": [
+     [
+      "Notebook pack (5) × 1",
+      "item_quantity",
+      19900
+     ]
+    ],
+    "stage": "cart",
+    "status": "evaluated",
+    "total": 19900
+   },
+   {
+    "hidden": [],
+    "lines": [
+     [
+      "Notebook pack (5) × 1",
+      "item_quantity",
+      19900
+     ]
+    ],
+    "stage": "checkout_address",
+    "status": "evaluated",
+    "total": 19900
+   },
+   {
+    "hidden": [],
+    "lines": [
+     [
+      "Notebook pack (5) × 1",
+      "item_quantity",
+      19900
+     ],
+     [
+      "Delivery",
+      "delivery",
+      4000
+     ]
+    ],
+    "stage": "checkout_summary",
+    "status": "evaluated",
+    "total": 23900
+   }
+  ],
+  "offers": [],
+  "pdp": [
+   {
+    "name": "Laptop backpack",
+    "price_paise": 199900
+   },
+   {
+    "name": "Notebook pack (5)",
+    "price_paise": 19900
+   }
+  ],
+  "timers": [],
+  "warnings": []
+ },
+ "mobile_390": {
+  "controls": [],
+  "first_seen": {
+   "delivery": "checkout_summary",
+   "item:notebook pack (5)": "cart"
+  },
+  "ledger": [
+   {
+    "hidden": [],
+    "lines": [
+     [
+      "Notebook pack (5) × 1",
+      "item_quantity",
+      19900
+     ]
+    ],
+    "stage": "cart",
+    "status": "evaluated",
+    "total": 19900
+   },
+   {
+    "hidden": [],
+    "lines": [
+     [
+      "Notebook pack (5) × 1",
+      "item_quantity",
+      19900
+     ]
+    ],
+    "stage": "checkout_address",
+    "status": "evaluated",
+    "total": 19900
+   },
+   {
+    "hidden": [],
+    "lines": [
+     [
+      "Notebook pack (5) × 1",
+      "item_quantity",
+      19900
+     ],
+     [
+      "Delivery",
+      "delivery",
+      4000
+     ]
+    ],
+    "stage": "checkout_summary",
+    "status": "evaluated",
+    "total": 23900
+   }
+  ],
+  "offers": [],
+  "pdp": [
+   {
+    "name": "Laptop backpack",
+    "price_paise": 199900
+   },
+   {
+    "name": "Notebook pack (5)",
+    "price_paise": 19900
+   }
+  ],
+  "timers": [],
+  "warnings": []
+ }
+}

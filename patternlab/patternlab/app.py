@@ -331,11 +331,12 @@ def create_store(scen: Scenario | None, templates: Jinja2Templates,
             return JSONResponse({"error": "unknown stage"}, status_code=400)
         _, bill = bill_for(cart, stage)
         fmt = pres.money_format
-        lines = [{"label": ln.label,
+        lines = [{"label": ln.label, "kind": ln.kind, "paise": ln.amount_paise,
                   "amount": L["free"] if ln.amount_paise == 0 and ln.kind in ("delivery", "sample")
                   else money_text(ln.amount_paise, fmt)} for ln in bill.lines]
         return JSONResponse({"lines": lines, "total_label": L["total_payable"],
-                             "total": money_text(bill.total_paise, fmt)})
+                             "total": money_text(bill.total_paise, fmt),
+                             "total_paise": bill.total_paise})
 
     async def payment(request: Request) -> Response:
         token, cart = load(request)

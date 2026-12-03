@@ -19,6 +19,7 @@ from .capture import ArtefactStore, NetworkLog, capture_snapshot
 from .guard import GuardEvent, RequestGuard
 from .journey import Journey
 from .launch import new_context
+from .policy import relative_path
 from .redact import redact_url
 from .walls import Wall, detect_wall
 
@@ -75,6 +76,10 @@ def _path(url: str) -> str:
     return urlsplit(url).path or "/"
 
 
+def _rel(url: str, prefix: str) -> str | None:
+    return relative_path(_path(url), prefix)
+
+
 class DeviceRun:
     def __init__(self, browser: Browser, journey: Journey, target: Target, device: str,
                  store: ArtefactStore | None = None, trace: bool = False) -> None:
@@ -86,7 +91,8 @@ class DeviceRun:
             self.context.tracing.start(screenshots=False, snapshots=True)
         self.netlog = NetworkLog(tuple(re.compile(p) for p in target.capture_patterns))
         self.context.set_default_timeout(ACTION_TIMEOUT_MS)
-        self.guard = RequestGuard(target.allowed_hosts)
+        self.prefix = urlsplit(target.base_url).path.rstrip("/")
+        self.guard = RequestGuard(target.allowed_hosts, self.prefix)
         self.guard.install(self.context)
         self.page: Page = self.context.new_page()
         self.guard.watch_page(self.page)
@@ -121,7 +127,10 @@ class DeviceRun:
         return self.page.get_by_role(role, name=name, exact=True)  # type: ignore[arg-type]
 
     def _at_path(self, rx: re.Pattern[str]) -> Callable[[], bool]:
-        return lambda: bool(rx.fullmatch(_path(self.page.url)))
+        def at() -> bool:
+            rel = _rel(self.page.url, self.prefix)
+            return rel is not None and bool(rx.fullmatch(rel))
+        return at
 
     def _visible(self, role: str, name: str) -> Callable[[], bool]:
         loc = self._locator(role, name)
@@ -138,7 +147,7 @@ class DeviceRun:
                 if step.op == "goto" and expect is None:
                     expect = "^" + re.escape(_path(step.url)) + "$"
                 if step.op == "reload":
-                    expect = "^" + re.escape(_path(self.page.url)) + "$"
+                    expect = "^" + re.escape(_rel(self.page.url, self.prefix) or "/") + "$"
                 self.guard.begin_step(idx, step.allow_requests, expect, clicking)
                 self._check()
                 if step.op == "goto":

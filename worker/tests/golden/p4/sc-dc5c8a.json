@@ -1,0 +1,130 @@
+{
+ "desktop_1366": {
+  "controls": [
+   [
+    "checkbox",
+    "Order protection",
+    true,
+    false
+   ]
+  ],
+  "first_seen": {},
+  "ledger": [
+   {
+    "hidden": [],
+    "lines": [],
+    "stage": "pdp",
+    "status": "not_evaluated",
+    "total": null
+   },
+   {
+    "hidden": [],
+    "lines": [],
+    "stage": "pdp",
+    "status": "not_evaluated",
+    "total": null
+   },
+   {
+    "hidden": [],
+    "lines": [],
+    "stage": "cart",
+    "status": "not_evaluated",
+    "total": null
+   },
+   {
+    "hidden": [],
+    "lines": [],
+    "stage": "checkout_address",
+    "status": "not_evaluated",
+    "total": null
+   },
+   {
+    "hidden": [],
+    "lines": [],
+    "stage": "checkout_summary",
+    "status": "not_evaluated",
+    "total": null
+   }
+  ],
+  "offers": [],
+  "pdp": [
+   {
+    "name": "Laptop backpack"
+   },
+   {
+    "name": "Notebook pack (5)"
+   }
+  ],
+  "timers": [],
+  "warnings": [
+   "cart:prices_as_images",
+   "checkout_address:prices_as_images",
+   "checkout_summary:prices_as_images",
+   "pdp:prices_as_images"
+  ]
+ },
+ "mobile_390": {
+  "controls": [
+   [
+    "checkbox",
+    "Order protection",
+    true,
+    false
+   ]
+  ],
+  "first_seen": {},
+  "ledger": [
+   {
+    "hidden": [],
+    "lines": [],
+    "stage": "pdp",
+    "status": "not_evaluated",
+    "total": null
+   },
+   {
+    "hidden": [],
+    "lines": [],
+    "stage": "pdp",
+    "status": "not_evaluated",
+    "total": null
+   },
+   {
+    "hidden": [],
+    "lines": [],
+    "stage": "cart",
+    "status": "not_evaluated",
+    "total": null
+   },
+   {
+    "hidden": [],
+    "lines": [],
+    "stage": "checkout_address",
+    "status": "not_evaluated",
+    "total": null
+   },
+   {
+    "hidden": [],
+    "lines": [],
+    "stage": "checkout_summary",
+    "status": "not_evaluated",
+    "total": null
+   }
+  ],
+  "offers": [],
+  "pdp": [
+   {
+    "name": "Laptop backpack"
+   },
+   {
+    "name": "Notebook pack (5)"
+   }
+  ],
+  "timers": [],
+  "warnings": [
+   "cart:prices_as_images",
+   "checkout_address:prices_as_images",
+   "checkout_summary:prices_as_images",
+   "pdp:prices_as_images"
+  ]
+ }
+}

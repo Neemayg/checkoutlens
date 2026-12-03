@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from playwright.sync_api import BrowserContext, Frame, Page, Route
 
 from .journey import AllowRequest
-from .policy import Allowed, Verdict, decide
+from .policy import Allowed, Verdict, decide, relative_path
 
 GuardKind = Literal["blocked_request", "blocked_host", "denied_method", "unexpected_nav",
                     "popup", "submit_outside_allowlist"]
@@ -56,8 +56,9 @@ class StepPolicy:
 
 
 class RequestGuard:
-    def __init__(self, allowed_hosts: frozenset[str]) -> None:
+    def __init__(self, allowed_hosts: frozenset[str], path_prefix: str = "") -> None:
         self.allowed_hosts = frozenset(h.lower() for h in allowed_hosts)
+        self.path_prefix = path_prefix
         self.step = StepPolicy()
         self.events: list[GuardEvent] = []
         self._lock = threading.Lock()
@@ -110,15 +111,15 @@ class RequestGuard:
 
     def _decide_route(self, route: Route) -> None:
         req = route.request
-        verdict: Verdict = decide(req.method, req.url, self.allowed_hosts, self.step.allows)
+        verdict: Verdict = decide(req.method, req.url, self.allowed_hosts, self.step.allows,
+                                  self.path_prefix)
         nav = req.is_navigation_request()
         try:
             main = nav and req.frame.parent_frame is None
         except Exception:
             main = nav  # frame already gone (e.g. a closed popup): treat as top-level
         if verdict == "allow" and main and req.method.upper() == "GET":
-            path = urlsplit(req.url).path or "/"
-            if self.step.expect_nav is None or not self.step.expect_nav.fullmatch(path):
+            if not self._expected(req.url):
                 route_kind: GuardKind | None = "unexpected_nav"
             else:
                 route_kind = None
@@ -137,11 +138,15 @@ class RequestGuard:
     def _on_navigated(self, frame: Frame) -> None:
         if frame.parent_frame is not None:
             return
-        path = urlsplit(frame.url).path or "/"
         if frame.url.startswith("about:"):
             return
-        if self.step.expect_nav is None or not self.step.expect_nav.fullmatch(path):
+        if not self._expected(frame.url):
             self.record("unexpected_nav", f"main frame at {redact_url(frame.url)}")
+
+    def _expected(self, url: str) -> bool:
+        rel = relative_path(urlsplit(url).path, self.path_prefix)
+        return bool(rel is not None and self.step.expect_nav is not None
+                    and self.step.expect_nav.fullmatch(rel))
 
     def _on_page(self, page: Page) -> None:
         # Journeys never open new windows. A popup is closed and stops the run.

@@ -66,3 +66,14 @@ def redact_text(text: str) -> str:
 def redact_aria(aria: str) -> str:
     """Field values, email addresses and phone numbers in an ARIA snapshot become [REDACTED]."""
     return redact_text(_ARIA_VALUE_RE.sub(lambda m: f"{m.group(1)}: {REDACTED}", aria))
+
+
+def redact_strings(value: Any) -> Any:
+    """Apply redact_text to every string in a nested structure (DOM extracts)."""
+    if isinstance(value, str):
+        return redact_text(value)
+    if isinstance(value, dict):
+        return {k: redact_strings(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact_strings(v) for v in value]
+    return value
