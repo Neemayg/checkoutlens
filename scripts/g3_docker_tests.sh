@@ -7,6 +7,8 @@ set -uo pipefail
 C="docker compose -f docker-compose.yml -f docker-compose.g3.yml --profile g3"
 export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-unused-by-g3}"
 fail=0
+# Print a failure line; on GitHub Actions also emit it as an annotation.
+note() { echo "FAIL $1"; [ "${GITHUB_ACTIONS:-}" = "true" ] && echo "::error title=G3 setup::$1" || true; }
 cleanup() { $C down -v --remove-orphans >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
@@ -15,14 +17,22 @@ docker version --format 'docker {{.Server.Version}}'
 docker compose version
 
 echo "== pull Smokescreen and record its digest (pin it in docker-compose*.yml) =="
-docker pull -q ghcr.io/stripe/smokescreen:v1.0.1 || { echo "FAIL could not pull Smokescreen"; exit 1; }
+out=$(docker pull -q ghcr.io/stripe/smokescreen:v1.0.1 2>&1) || { note "could not pull Smokescreen: $(echo "$out" | tail -2 | tr '\n' ' ')"; exit 1; }
 docker image inspect --format 'smokescreen digest: {{index .RepoDigests 0}}' ghcr.io/stripe/smokescreen:v1.0.1
 
 echo "== build test images =="
-$C build patternlab probe || { echo "FAIL image build"; exit 1; }
+$C build patternlab probe > /tmp/g3-build.log 2>&1 || { tail -30 /tmp/g3-build.log; note "image build: $(grep -iE 'error|failed' /tmp/g3-build.log | tail -3 | tr '\n' ' ')"; exit 1; }
+tail -3 /tmp/g3-build.log
 
 echo "== start the stack =="
-$C up -d proxy proxy-prod patternlab canary fakedns || { echo "FAIL compose up"; exit 1; }
+out=$($C up -d proxy proxy-prod patternlab canary fakedns 2>&1) || { echo "$out"; note "compose up: $(echo "$out" | tail -3 | tr '\n' ' ')"; exit 1; }
+sleep 3
+for s in proxy proxy-prod patternlab canary fakedns; do
+  state=$($C ps --format '{{.State}}' "$s" 2>/dev/null)
+  echo "$s: $state"
+  [ "$state" = "running" ] || { $C logs --no-color --tail 20 "$s"; note "$s is not running ($state): $($C logs --no-color --tail 3 "$s" 2>&1 | tr '\n' ' ')"; fail=1; }
+done
+[ "$fail" -eq 0 ] || exit 1
 
 echo "== probe (runs on runner_net; its only way out is the proxy) =="
 $C run --rm probe 2>&1 | tee /tmp/g3-probe.log; probe_rc=${PIPESTATUS[0]}
