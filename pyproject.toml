@@ -22,7 +22,7 @@ ignore = ["S603", "S607"]  # subprocess use in the hygiene script and tests is i
 python_version = "3.12"
 strict = true
 mypy_path = "worker:patternlab"
-files = ["worker/checkoutlens_core", "worker/checkoutlens_runner", "scripts/check_repo_hygiene.py", "patternlab/patternlab"]
+files = ["worker/checkoutlens_core", "worker/checkoutlens_runner", "worker/checkoutlens_worker", "scripts/check_repo_hygiene.py", "patternlab/patternlab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "patternlab/tests", "worker/tests"]
@@ -32,3 +32,7 @@ addopts = "-q"
 [[tool.mypy.overrides]]
 module = ["yaml"]
 ignore_missing_imports = true   # PyYAML ships no type stubs; only safe_load is used
+
+[[tool.mypy.overrides]]
+module = ["psycopg", "psycopg.*"]
+ignore_missing_imports = true   # typed when installed (CI); absent in some local workspaces

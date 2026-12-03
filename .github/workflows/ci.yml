@@ -12,6 +12,21 @@ permissions:
 jobs:
   python:
     runs-on: ubuntu-latest
+    # Throwaway database for the worker tests (T3.17, T3.22-T3.28). Trust auth on
+    # a CI-only container: there is no password to leak.
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        env:
+          POSTGRES_USER: cl
+          POSTGRES_DB: cl
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cl -d cl" --health-interval 3s
+          --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://cl@localhost:5432/cl
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6 (node24)

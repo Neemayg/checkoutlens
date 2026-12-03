@@ -1,0 +1,179 @@
+"""Job queue on Postgres (architecture §12).
+
+- Claim with FOR UPDATE SKIP LOCKED; a job whose lease expired is claimable again.
+- A heartbeat extends the lease every 15 s; a lost lease stops the run.
+- All of a run's rows are written in ONE transaction that also marks the job
+  done, and only if this worker still holds the lease. A crash before it leaves
+  no rows; a crash after it leaves the job done.
+- At most 2 attempts. Only infrastructure errors are retried.
+"""
+
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+LEASE_S = 120
+HEARTBEAT_S = 15
+
+# Jobs whose lease expired after their final attempt are dead, not re-run.
+SQL_SWEEP_EXHAUSTED = """
+WITH dead AS (
+    UPDATE jobs SET state = 'dead', lease_owner = NULL, lease_until = NULL,
+                    last_error = coalesce(last_error, 'lease expired on the final attempt')
+    WHERE state = 'leased' AND lease_until < now() AND attempt >= max_attempts
+    RETURNING run_id, last_error)
+UPDATE audit_runs r SET status = 'failed', failure_reason = d.last_error, finished_at = now()
+FROM dead d WHERE r.id = d.run_id
+"""
+
+SQL_CLAIM = """
+UPDATE jobs SET state = 'leased', lease_owner = %(owner)s,
+                lease_until = now() + make_interval(secs => %(lease)s),
+                heartbeat_at = now(), attempt = attempt + 1
+WHERE id = (
+    SELECT id FROM jobs
+    WHERE state = 'queued'
+       OR (state = 'leased' AND lease_until < now() AND attempt < max_attempts)
+    ORDER BY created_at
+    FOR UPDATE SKIP LOCKED
+    LIMIT 1)
+RETURNING id, run_id, target_id, attempt, max_attempts
+"""
+
+SQL_HEARTBEAT = """
+UPDATE jobs SET lease_until = now() + make_interval(secs => %(lease)s), heartbeat_at = now()
+WHERE id = %(job)s AND lease_owner = %(owner)s AND state = 'leased' AND attempt = %(attempt)s
+RETURNING id
+"""
+
+SQL_HOLD_LEASE = """
+SELECT id FROM jobs
+WHERE id = %(job)s AND lease_owner = %(owner)s AND state = 'leased' AND attempt = %(attempt)s
+FOR UPDATE
+"""
+
+
+@dataclass(frozen=True)
+class Job:
+    id: uuid.UUID
+    run_id: uuid.UUID
+    target_id: str
+    attempt: int
+    max_attempts: int
+
+
+class LeaseLost(Exception):
+    """Another worker owns the job now; this attempt's results are discarded."""
+
+
+def enqueue(conn: psycopg.Connection[Any], *, target_id: str, journey_id: str,
+            journey_version: int, devices: list[str], idempotency_key: str,
+            scenario_id: str | None = None) -> uuid.UUID:
+    """Create a run and its job, or return the existing run for the same key."""
+    with conn.transaction():
+        row = conn.execute(
+            """INSERT INTO audit_runs (id, target_id, journey_id, journey_version, scenario_id,
+                                       devices, idempotency_key)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)
+               ON CONFLICT (idempotency_key) DO NOTHING RETURNING id""",
+            (uuid.uuid4(), target_id, journey_id, journey_version, scenario_id, devices,
+             idempotency_key)).fetchone()
+        if row is None:
+            existing = conn.execute("SELECT id FROM audit_runs WHERE idempotency_key = %s",
+                                    (idempotency_key,)).fetchone()
+            if existing is None:  # the conflicting row was deleted in between
+                raise LookupError(f"no run for idempotency key {idempotency_key!r}")
+            return uuid.UUID(str(existing[0]))
+        run_id = uuid.UUID(str(row[0]))
+        conn.execute("INSERT INTO jobs (id, run_id, target_id) VALUES (%s, %s, %s)",
+                     (uuid.uuid4(), run_id, target_id))
+        return run_id
+
+
+def claim(conn: psycopg.Connection[Any], owner: str, lease_s: int = LEASE_S) -> Job | None:
+    with conn.transaction():
+        conn.execute(SQL_SWEEP_EXHAUSTED)
+        row = conn.execute(SQL_CLAIM, {"owner": owner, "lease": lease_s}).fetchone()
+        if row is None:
+            return None
+        job = Job(uuid.UUID(str(row[0])), uuid.UUID(str(row[1])), row[2], row[3], row[4])
+        conn.execute("UPDATE audit_runs SET status = 'running', current_attempt = %s "
+                     "WHERE id = %s", (job.attempt, job.run_id))
+        return job
+
+
+def heartbeat(conn: psycopg.Connection[Any], job: Job, owner: str,
+              lease_s: int = LEASE_S) -> bool:
+    with conn.transaction():
+        return conn.execute(SQL_HEARTBEAT, {"lease": lease_s, "job": job.id, "owner": owner,
+                                            "attempt": job.attempt}).fetchone() is not None
+
+
+def _hold(conn: psycopg.Connection[Any], job: Job, owner: str) -> None:
+    if conn.execute(SQL_HOLD_LEASE, {"job": job.id, "owner": owner,
+                                     "attempt": job.attempt}).fetchone() is None:
+        raise LeaseLost(str(job.id))
+
+
+def commit_result(conn: psycopg.Connection[Any], job: Job, owner: str,
+                  result: dict[str, Any]) -> None:
+    """Write every row of the run in one transaction and mark the job done."""
+    with conn.transaction():
+        _hold(conn, job, owner)
+        rid, a = job.run_id, job.attempt
+        for table in ("audit_steps", "device_runs", "artefacts", "guard_events", "findings"):
+            conn.execute(f"DELETE FROM {table} WHERE run_id = %s", (rid,))  # noqa: S608 - fixed names
+        for dev in result["devices"]:
+            conn.execute(
+                """INSERT INTO device_runs (run_id, attempt, device, status, boundary_reached,
+                                            failure_reason, network)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                (rid, a, dev["device"], dev["status"], dev["boundary_reached"],
+                 dev["failure_reason"] or None, Jsonb(dev["network"])))
+            for st in dev["steps"]:
+                conn.execute(
+                    """INSERT INTO audit_steps (run_id, attempt, device, idx, op, stage,
+                                                redacted_url, ts, record)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, to_timestamp(%s), %s)""",
+                    (rid, a, dev["device"], st["idx"], st["op"], st["stage"], st["url"],
+                     st["ts"], Jsonb(st["snapshot"] or {})))
+            for ev in dev["guard_events"]:
+                conn.execute(
+                    """INSERT INTO guard_events (run_id, attempt, device, step_idx, kind,
+                                                 detail, ts)
+                       VALUES (%s, %s, %s, %s, %s, %s, to_timestamp(%s))""",
+                    (rid, a, dev["device"], ev["step_idx"], ev["kind"], ev["detail"], ev["ts"]))
+            for art in dev["artefacts"]:
+                conn.execute(
+                    """INSERT INTO artefacts (run_id, attempt, device, kind, path, sha256, bytes,
+                                              redaction_version, contains_trace, expires_at)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, to_timestamp(%s))""",
+                    (rid, a, dev["device"], art["kind"], art["path"], art["sha256"],
+                     art["bytes"], art["redaction_version"], art["contains_trace"],
+                     art["expires_at"]))
+        conn.execute(
+            """UPDATE audit_runs SET status = %s, failure_reason = %s, completed_attempt = %s,
+                                     finished_at = now() WHERE id = %s""",
+            (result["status"], result.get("failure_reason") or None, a, rid))
+        conn.execute("UPDATE jobs SET state = 'done', lease_owner = NULL, lease_until = NULL "
+                     "WHERE id = %s", (job.id,))
+
+
+def fail(conn: psycopg.Connection[Any], job: Job, owner: str, reason: str,
+         retryable: bool) -> str:
+    """Record a failed attempt. Returns the job's new state ('queued' or 'dead')."""
+    with conn.transaction():
+        _hold(conn, job, owner)
+        if retryable and job.attempt < job.max_attempts:
+            conn.execute("UPDATE jobs SET state = 'queued', lease_owner = NULL, "
+                         "lease_until = NULL, last_error = %s WHERE id = %s", (reason, job.id))
+            conn.execute("UPDATE audit_runs SET status = 'queued' WHERE id = %s", (job.run_id,))
+            return "queued"
+        conn.execute("UPDATE jobs SET state = 'dead', lease_owner = NULL, lease_until = NULL, "
+                     "last_error = %s WHERE id = %s", (reason, job.id))
+        conn.execute("UPDATE audit_runs SET status = 'failed', failure_reason = %s, "
+                     "finished_at = now() WHERE id = %s", (reason, job.run_id))
+        return "dead"

@@ -1,0 +1,5 @@
+# Worker runtime dependencies (pinned).
+playwright==1.63.0
+pydantic==2.13.5
+PyYAML==6.0.3
+psycopg[binary]==3.3.8

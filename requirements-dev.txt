@@ -7,3 +7,4 @@ playwright==1.63.0
 httpx2==2.13.1        # required by starlette.testclient (G2 server tests)
 pillow==13.0.0        # reads screenshots in the masking test (T3.21)
 -r patternlab/requirements.txt
+-r worker/requirements.txt

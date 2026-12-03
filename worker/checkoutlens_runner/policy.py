@@ -31,9 +31,10 @@ class Allowed:
     path_re: re.Pattern[str]
 
 
-def host_matches(host: str, allowed: frozenset[str]) -> bool:
-    """`host` (with optional :port) is exactly one of the allowed host[:port] entries."""
-    return host.lower() in allowed
+def host_matches(netloc: str, hostname: str, allowed: frozenset[str]) -> bool:
+    """An entry `host:port` must match exactly; an entry without a port matches
+    that host name on any port."""
+    return netloc.lower() in allowed or hostname.lower() in allowed
 
 
 def decide(method: str, url: str, allowed_hosts: frozenset[str],
@@ -47,7 +48,7 @@ def decide(method: str, url: str, allowed_hosts: frozenset[str],
         return "blocked_request"
     if DENY_PATH_RE.search(parts.path or "/"):
         return "blocked_request"
-    if not host_matches(host, allowed_hosts):
+    if not host_matches(host, hostname, allowed_hosts):
         return "blocked_host"
     m = method.upper()
     if m in SAFE_METHODS:

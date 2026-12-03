@@ -1,0 +1,145 @@
+"""The worker loop: claim a job, run it in a child process under heartbeats and
+a hard run timeout, then commit its results in one transaction.
+
+Configuration (environment):
+  DATABASE_URL       Postgres connection string (required)
+  CL_ARTEFACT_ROOT   where artefact files go (default ./artefacts)
+  CL_JOURNEYS_DIR    reviewed journey files (default ./journeys)
+  CL_PROXY_SERVER    egress proxy, e.g. http://proxy:4750 (required outside the test profile)
+  CL_PROFILE         production | dev | test (default production)
+  CL_LEASE_S, CL_HEARTBEAT_S, CL_RUN_TIMEOUT_S   120 / 15 / 720 by default
+"""
+
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import psycopg
+
+from checkoutlens_runner.journey import load_journey
+
+from . import queue
+from .execute import EXIT_DENIED, EXIT_INFRA, EXIT_OK
+from .retention import cleanup_incomplete_attempt
+
+
+@dataclass
+class Config:
+    dsn: str
+    artefact_root: Path = Path("artefacts")
+    journeys_dir: Path = Path("journeys")
+    proxy_server: str = ""
+    profile: str = "production"
+    lease_s: int = queue.LEASE_S
+    heartbeat_s: float = queue.HEARTBEAT_S
+    run_timeout_s: float = 720.0
+    owner: str = field(default_factory=lambda: f"{socket.gethostname()}:{os.getpid()}:"
+                                                f"{uuid.uuid4().hex[:6]}")
+
+    @classmethod
+    def from_env(cls) -> "Config":
+        c = cls(dsn=os.environ["DATABASE_URL"],
+                artefact_root=Path(os.environ.get("CL_ARTEFACT_ROOT", "artefacts")),
+                journeys_dir=Path(os.environ.get("CL_JOURNEYS_DIR", "journeys")),
+                proxy_server=os.environ.get("CL_PROXY_SERVER", ""),
+                profile=os.environ.get("CL_PROFILE", "production"),
+                lease_s=int(os.environ.get("CL_LEASE_S", queue.LEASE_S)),
+                heartbeat_s=float(os.environ.get("CL_HEARTBEAT_S", queue.HEARTBEAT_S)),
+                run_timeout_s=float(os.environ.get("CL_RUN_TIMEOUT_S", 720)))
+        if c.profile != "test" and not c.proxy_server:
+            raise SystemExit("CL_PROXY_SERVER is required outside the test profile: "
+                             "the browser may only reach the network through the egress proxy")
+        return c
+
+
+def _spec(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job) -> dict[str, Any]:
+    run = conn.execute("SELECT journey_id, devices, scenario_id FROM audit_runs WHERE id = %s",
+                       (job.run_id,)).fetchone()
+    tgt = conn.execute("SELECT kind, base_url, allowed_hosts, capture_patterns, enabled "
+                       "FROM targets WHERE id = %s", (job.target_id,)).fetchone()
+    conn.commit()
+    if run is None or tgt is None:
+        raise LookupError(f"run {job.run_id} or target {job.target_id} is missing")
+    journey_id, devices, scenario_id = run
+    journey = load_journey(cfg.journeys_dir / f"{journey_id}.yaml")
+    base_url = tgt[1].rstrip("/") + (f"/s/{scenario_id}" if scenario_id else "")
+    return {"run_id": str(job.run_id), "attempt": job.attempt, "devices": list(devices),
+            "journey": journey.model_dump(mode="json"), "profile": cfg.profile,
+            "artefact_root": str(cfg.artefact_root), "proxy_server": cfg.proxy_server,
+            "trace": False,
+            "target": {"kind": tgt[0], "base_url": base_url, "allowed_hosts": list(tgt[2]),
+                       "capture_patterns": list(tgt[3]), "enabled": tgt[4]}}
+
+
+def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job) -> str:
+    """Run one claimed job to an outcome. Returns a short outcome label."""
+    with tempfile.TemporaryDirectory(prefix="cl-run-") as tmp:
+        spec_path, out_path = Path(tmp) / "spec.json", Path(tmp) / "result.json"
+        try:
+            spec_path.write_text(json.dumps(_spec(conn, cfg, job)))
+        except FileNotFoundError as e:
+            return queue.fail(conn, job, cfg.owner, f"journey not found: {e.filename}", False)
+        child = subprocess.Popen([sys.executable, "-m", "checkoutlens_worker.execute",
+                                  "--spec", str(spec_path), "--out", str(out_path)],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        started = time.monotonic()
+        next_beat = started + cfg.heartbeat_s
+        while child.poll() is None:
+            now = time.monotonic()
+            if now - started > cfg.run_timeout_s:
+                child.kill()
+                child.wait()
+                cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
+                return queue.fail(conn, job, cfg.owner, "timeout", retryable=False)
+            if now >= next_beat:
+                next_beat = now + cfg.heartbeat_s
+                if not queue.heartbeat(conn, job, cfg.owner, cfg.lease_s):
+                    child.kill()
+                    child.wait()
+                    cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
+                    return "lease_lost"
+            time.sleep(0.2)
+        err = (child.stderr.read() if child.stderr else "").strip()[-300:]
+        try:
+            if child.returncode == EXIT_OK:
+                queue.commit_result(conn, job, cfg.owner, json.loads(out_path.read_text()))
+                return "committed"
+            cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
+            if child.returncode == EXIT_DENIED:
+                return queue.fail(conn, job, cfg.owner, "access_denied", retryable=False)
+            reason = f"infrastructure error: {err}" if child.returncode == EXIT_INFRA else \
+                f"runner crashed (exit {child.returncode}): {err}"
+            return queue.fail(conn, job, cfg.owner, reason[:500], retryable=True)
+        except queue.LeaseLost:
+            cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
+            return "lease_lost"
+
+
+def serve(cfg: Config, once: bool = False, idle_s: float = 1.0) -> None:
+    stop = {"now": False}
+    signal.signal(signal.SIGTERM, lambda *_: stop.update(now=True))
+    with psycopg.connect(cfg.dsn) as conn:
+        while not stop["now"]:
+            job = queue.claim(conn, cfg.owner, cfg.lease_s)
+            if job is None:
+                if once:
+                    return
+                time.sleep(idle_s)
+                continue
+            outcome = run_job(conn, cfg, job)
+            print(f"job {job.id} attempt {job.attempt}: {outcome}", flush=True)
+            if once:
+                return
+
+
+if __name__ == "__main__":
+    serve(Config.from_env(), once="--once" in sys.argv)
