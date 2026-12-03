@@ -5,6 +5,7 @@ Needs psycopg and DATABASE_URL. Skipped when either is missing locally; in CI
 (CI=true) a missing database is a failure, never a silent skip.
 """
 
+import hashlib
 import json
 import os
 import signal
@@ -43,7 +44,8 @@ FAST = {"CL_LEASE_S": "3", "CL_HEARTBEAT_S": "1", "CL_PROFILE": "test"}
 def conn() -> Iterator[psycopg.Connection[Any]]:
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
-        for name in ("0001_init.up.sql", "0002_runs.up.sql"):
+        for name in ("0001_init.up.sql", "0002_runs.up.sql",
+                     "0003_evidence.up.sql"):
             c.execute((MIGRATIONS / name).read_text())  # type: ignore[arg-type]
         c.autocommit = False
         yield c
@@ -295,3 +297,68 @@ def test_p5_worker_commits_findings_once(conn: psycopg.Connection[Any], target: 
     conn.commit()
     assert [(r[0], r[1], r[3]) for r in rows] == [("drip_pricing", "observed", 1)], rows
     assert rows[0][2] == ["D1_late_mandatory_line"]
+
+
+def test_p6_worker_commits_evidence_and_report(conn: psycopg.Connection[Any], target: str,
+                                               tmp_path: Path) -> None:
+    """Phase 6: evidence crops are committed with their findings; every crop file
+    hashes to its record; the report read back from the database passes its checks;
+    an expired crop keeps its record; deleting the audit removes rows and files."""
+    import yaml
+    from pl_journeys import DEV_SCENARIOS, journey_for
+
+    from checkoutlens_api import report as rpt
+    scen = next(s for s in DEV_SCENARIOS if s.name == "base/drip_pricing-on")
+    jdir = tmp_path / "journeys"
+    jdir.mkdir()
+    j = journey_for(scen)
+    (jdir / f"{j.journey_id}.yaml").write_text(yaml.safe_dump(j.model_dump(mode="json")))
+    run_id = queue.enqueue(conn, target_id="tgt_test", journey_id=j.journey_id,
+                           journey_version=1, devices=["desktop_1366"],
+                           idempotency_key=uuid.uuid4().hex, scenario_id=scen.id)
+    art = tmp_path / "art"
+    w = _worker(art, jdir)
+    try:
+        _wait(lambda: _job(conn, run_id)[0] == "done", timeout=120, what="job done")
+    finally:
+        _stop(w)
+    crops = conn.execute(
+        """SELECT e.artefact_path, e.sha256, a.sha256, a.kind FROM evidence e
+           JOIN artefacts a ON a.path = e.artefact_path
+           WHERE e.run_id = %s AND e.kind = 'screenshot_crop'""", (run_id,)).fetchall()
+    payload = conn.execute("SELECT payload FROM findings WHERE run_id = %s",
+                           (run_id,)).fetchone()
+    conn.commit()
+    assert crops, "no evidence crop was stored"
+    for path, ev_sha, art_sha, kind in crops:
+        data = (art / path).read_bytes()
+        assert kind == "crop" and ev_sha == art_sha == hashlib.sha256(data).hexdigest()
+    f = payload[0]
+    assert "evidence_records" not in f
+    assert f["confidence"] == "high" and f["confidence_basis"] == ["detector:high"]
+
+    report = rpt.assemble(rpt.load_run(conn, str(run_id)))
+    conn.commit()
+    assert rpt.problems(report) == []
+    [fnd] = report["findings"]
+    assert fnd["title"] == "Drip pricing observed — needs review"
+    assert any(e["kind"] == "screenshot_crop" and e["image_status"] == "available"
+               for e in fnd["evidence"])
+    assert report["coverage"]["desktop_1366"]["boundary"] == "reached"
+
+    # Expiry: the crop file goes, the evidence record (text, bbox, hash) stays.
+    with conn.transaction():
+        conn.execute("UPDATE artefacts SET expires_at = now() - interval '1 second' "
+                     "WHERE run_id = %s AND kind = 'crop'", (run_id,))
+    cleanup_expired(conn, art)
+    report = rpt.assemble(rpt.load_run(conn, str(run_id)))
+    conn.commit()
+    crop_recs = [e for e in report["findings"][0]["evidence"] if e["kind"] == "screenshot_crop"]
+    assert crop_recs and all(e["image_status"] == "expired" and e["image"] is None
+                             for e in crop_recs)
+    assert not any((art / p).exists() for p, *_ in crops)
+
+    delete_audit(conn, art, run_id)
+    left = conn.execute("SELECT count(*) FROM evidence WHERE run_id = %s", (run_id,)).fetchone()
+    conn.commit()
+    assert left[0] == 0 and not (art / str(run_id)).exists()

@@ -123,7 +123,8 @@
     const t = text(el);
     if (!TIMER.test(t) || [...el.children].some((c) => TIMER.test(text(c)))) continue;
     const ctx = el.parentElement ? text(el.parentElement) : t;
-    timers.push({ text: t, context: ctx.slice(0, 200), visible: visible(el), section: section(el) });
+    timers.push({ text: t, context: ctx.slice(0, 200), visible: visible(el), section: section(el),
+                  box: box(el) });
   }
 
   // Fee-related texts (with or without an amount), including hidden ones such as
@@ -141,5 +142,7 @@
   const headings = [...document.body.querySelectorAll("h1, h2, h3")].map((h) => ({
     level: Number(h.tagName[1]), text: text(h), visible: visible(h) }));
   return { amounts, multi_amount_texts: multi, image_rows, controls, timers, headings, fee_texts,
-           lang: document.documentElement.lang || "" };
+           lang: document.documentElement.lang || "",
+           // Screenshot pixels per CSS pixel, for cropping evidence from the screenshot.
+           dpr: window.devicePixelRatio || 1 };
 })()

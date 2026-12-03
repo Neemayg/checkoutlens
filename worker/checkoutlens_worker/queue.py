@@ -124,7 +124,8 @@ def commit_result(conn: psycopg.Connection[Any], job: Job, owner: str,
     with conn.transaction():
         _hold(conn, job, owner)
         rid, a = job.run_id, job.attempt
-        for table in ("audit_steps", "device_runs", "artefacts", "guard_events", "findings"):
+        for table in ("evidence", "audit_steps", "device_runs", "artefacts", "guard_events",
+                      "findings"):
             conn.execute(f"DELETE FROM {table} WHERE run_id = %s", (rid,))  # noqa: S608 - fixed names
         for dev in result["devices"]:
             conn.execute(
@@ -152,7 +153,7 @@ def commit_result(conn: psycopg.Connection[Any], job: Job, owner: str,
                                              payload)
                        VALUES (%s, %s, %s, %s, %s, %s, %s)""",
                     (rid, a, fd["fingerprint"], fd["pattern"], dev["device"], fd["stage"],
-                     Jsonb(fd)))
+                     Jsonb({k: v for k, v in fd.items() if k != "evidence_records"})))
             for art in dev["artefacts"]:
                 conn.execute(
                     """INSERT INTO artefacts (run_id, attempt, device, kind, path, sha256, bytes,
@@ -161,6 +162,15 @@ def commit_result(conn: psycopg.Connection[Any], job: Job, owner: str,
                     (rid, a, dev["device"], art["kind"], art["path"], art["sha256"],
                      art["bytes"], art["redaction_version"], art["contains_trace"],
                      art["expires_at"]))
+            for fd in dev.get("findings", []):
+                for ev in fd.get("evidence_records", []):
+                    conn.execute(
+                        """INSERT INTO evidence (run_id, attempt, finding_fingerprint, kind,
+                                                 artefact_path, sha256, redaction_version,
+                                                 payload)
+                           VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                        (rid, a, fd["fingerprint"], ev["kind"], ev["uri"], ev["sha256"],
+                         ev["redaction_version"], Jsonb(ev["payload"])))
         conn.execute(
             """UPDATE audit_runs SET status = %s, failure_reason = %s, completed_attempt = %s,
                                      finished_at = now() WHERE id = %s""",

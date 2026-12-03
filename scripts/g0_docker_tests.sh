@@ -23,15 +23,16 @@ docker compose --profile test run --rm runner-nettest
 echo "== T0.6: migrations up -> down -> up on a clean DB =="
 docker compose up -d --wait db
 psql_run() { docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-checkoutlens}" -d "${POSTGRES_DB:-checkoutlens}" -q "$@"; }
-for m in 0001_init.up 0002_runs.up 0002_runs.down 0001_init.down 0001_init.up 0002_runs.up; do
+for m in 0001_init.up 0002_runs.up 0003_evidence.up 0003_evidence.down 0002_runs.down 0001_init.down \
+         0001_init.up 0002_runs.up 0003_evidence.up; do
   psql_run -f "/migrations/$m.sql"
 done
 n=$(psql_run -tA -c "select count(*) from information_schema.tables where table_schema = 'public'")
-[ "$n" = "8" ] || { echo "FAIL T0.6: expected 8 tables, got $n"; exit 1; }
+[ "$n" = "9" ] || { echo "FAIL T0.6: expected 9 tables, got $n"; exit 1; }
 # Decision 6 is enforced by the schema: enabling a third-party target must fail.
 if psql_run -c "insert into targets(id,name,kind,base_url,enabled) values ('x','x','third_party_public','https://example.com',true)" 2>/dev/null; then
   echo "FAIL T0.6: third-party target could be enabled"; exit 1
 fi
-echo "PASS T0.6: migrations 0001-0002 up/down/up; third-party enable blocked by constraint"
+echo "PASS T0.6: migrations 0001-0003 up/down/up; third-party enable blocked by constraint"
 
 echo "== G0 Docker tests: all passed =="

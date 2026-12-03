@@ -7,7 +7,7 @@ requires-python = ">=3.12"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["worker", "scripts", "tests", "patternlab"]
+src = ["worker", "scripts", "tests", "patternlab", "api"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S"]
@@ -17,17 +17,19 @@ ignore = ["S603", "S607"]  # subprocess use in the hygiene script and tests is i
 "tests/**" = ["S101", "S105", "S106"]
 "patternlab/tests/**" = ["S101", "S105", "S106"]
 "worker/tests/**" = ["S101", "S105", "S106"]
+"api/tests/**" = ["S101", "S105", "S106"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-mypy_path = "worker:patternlab"
+mypy_path = "worker:patternlab:api"
 files = ["worker/checkoutlens_core", "worker/checkoutlens_runner", "worker/checkoutlens_worker",
-         "worker/checkoutlens_extract", "worker/checkoutlens_detect", "scripts/check_repo_hygiene.py", "patternlab/patternlab"]
+         "worker/checkoutlens_extract", "worker/checkoutlens_detect", "worker/checkoutlens_evidence",
+         "api/checkoutlens_api", "scripts/check_repo_hygiene.py", "patternlab/patternlab"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "patternlab/tests", "worker/tests"]
-pythonpath = ["worker", "scripts", "patternlab"]
+testpaths = ["tests", "patternlab/tests", "worker/tests", "api/tests"]
+pythonpath = ["worker", "scripts", "patternlab", "api"]
 addopts = "-q"
 
 [[tool.mypy.overrides]]
@@ -37,3 +39,7 @@ ignore_missing_imports = true   # PyYAML ships no type stubs; only safe_load is 
 [[tool.mypy.overrides]]
 module = ["psycopg", "psycopg.*"]
 ignore_missing_imports = true   # typed when installed (CI); absent in some local workspaces
+
+[[tool.mypy.overrides]]
+module = ["fastapi", "fastapi.*"]
+ignore_missing_imports = true   # typed when installed (CI); package installs are off in some local workspaces

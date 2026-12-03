@@ -83,4 +83,8 @@ def detect(tl: Timeline, device: str, intended: list[str],
             "exceptions_checked": [
                 "free_samples_or_zero_price: " + (", ".join(free_lines) or "none") + " excluded",
                 "added_by_journey: excluded", "necessary_fees: covered by drip pricing"]},
-        evidence=[{"stage": p["stage"], "control": p["control"]} for p in pre_ticked])
+        evidence=[{"stage": p["stage"], "control": p["control"]} for p in pre_ticked]
+        + [{"stage": final.stage, "line": ln.label, "amount_paise": ln.paise}
+           for ln in addon_lines]
+        + [{"stage": final.stage, "item": u["item"], "amount_paise": u["amount_paise"]}
+           for u in unintended])

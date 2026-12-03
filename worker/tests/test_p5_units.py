@@ -229,6 +229,19 @@ def test_timer_clock_limit() -> None:
     f = urgency.detect(EMPTY, "d", [probe(shift=5.0, controlled=False, after=None)])
     assert f and f.signal_ids == ["U1_resets_across_sessions", "U3_changes_without_offer_change"]
     assert "U2_not_evaluated_clock_does_not_drive_timer" in f.limitations
+    assert f.confidence == "low" and urgency.SESSION_RESET_ONLY in f.limitations
+
+
+def test_timer_legitimate_per_session_reservation_is_not_a_negative_finding() -> None:
+    # Owner review check 3: a per-session reservation timer starts again in a new
+    # session (same offer), but ends correctly when its own time runs out.
+    f = urgency.detect(EMPTY, "d", [probe(shift=600.0, after=None, ended=True, same=True)])
+    assert f is not None and f.status == "observed"
+    assert f.confidence == "low"
+    assert "U2_restarts_after_client_expiry" not in f.signal_ids
+    assert urgency.SESSION_RESET_ONLY in f.limitations
+    assert "U4_server_expiry_not_verified" in f.limitations
+    assert "needs review" in f.title and not wording_problems(f)
 
 
 def test_timer_without_probe() -> None:

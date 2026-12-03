@@ -21,6 +21,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 from checkoutlens_detect.run import detect_device
+from checkoutlens_evidence import build as build_evidence
 from checkoutlens_runner.capture import ArtefactStore
 from checkoutlens_runner.journey import parse_journey
 from checkoutlens_runner.launch import launch_browser
@@ -87,10 +88,16 @@ def main(argv: list[str] | None = None) -> int:
                 dev = json.loads(json.dumps(asdict(r), default=str))
                 # Detectors run only on complete device runs; a partial or failed
                 # run has no findings (its coverage is reported instead).
-                steps = [{"op": st.op, "stage": st.stage, "url": st.url,
+                steps = [{"idx": st.idx, "op": st.op, "stage": st.stage, "url": st.url,
                           "snapshot": st.snapshot} for st in r.steps]
-                dev["findings"] = ([f.to_dict() for f in detect_device(journey, device, steps)]
-                                   if r.status == "succeeded" else [])
+                found = ([f.to_dict() for f in detect_device(journey, device, steps)]
+                         if r.status == "succeeded" else [])
+                # Evidence crops come from the stored (already masked) screenshots and
+                # are written as artefacts of this attempt, committed with everything
+                # else in the run's single transaction.
+                build_evidence(found, steps, store, device, t["kind"])
+                dev["findings"] = found
+                dev["artefacts"] = store.manifest()
                 devices.append(json.loads(json.dumps(dev, default=str)))
             browser.close()
     except PlaywrightError as e:

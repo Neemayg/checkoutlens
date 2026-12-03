@@ -22,6 +22,10 @@ from .findings import Finding, not_evaluated, observed
 NAME = "timer_behaviour"
 U1_MIN_SHIFT_S = 2.0
 U4 = "U4_server_expiry_not_verified"
+# A reset across sessions alone fits a legitimate per-session reservation
+# (e.g. "cart held for 10 minutes"), which also keeps the same offer across
+# sessions. Without U2 the observation stays low confidence.
+SESSION_RESET_ONLY = "session_reset_may_be_legitimate_reservation"
 
 
 def detect(tl: Timeline, device: str, probes: list[dict[str, Any]]) -> Finding | None:
@@ -65,8 +69,14 @@ def detect(tl: Timeline, device: str, probes: list[dict[str, Any]]) -> Finding |
                    "again instead of ending.")
     if u3:
         why.append("The price and offer text stayed the same while the countdown changed.")
+    confidence = "medium"
+    if not u2:
+        confidence = "low"
+        limitations.append(SESSION_RESET_ONLY)
+        why.append("The countdown was not seen to continue past its own expiry, so a "
+                   "legitimate per-session reservation timer is not ruled out.")
     return observed(
-        "false_urgency", NAME, device, confidence="medium", stage="pdp", signal_ids=signals,
+        "false_urgency", NAME, device, confidence=confidence, stage="pdp", signal_ids=signals,
         limitations=limitations, signal={"probe": p, "target_ref": "countdown"},
         explanation={
             "what": f"A countdown showing {p['session_a']['remaining_s']} s was on the page.",

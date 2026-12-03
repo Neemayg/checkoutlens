@@ -1,0 +1,238 @@
+"""Phase 6: the read-only report API.
+
+These tests need FastAPI and a real Postgres. On GitHub Actions they are
+mandatory (a missing dependency fails the run); in a local workspace without
+them they are skipped.
+"""
+
+import hashlib
+import os
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+if os.environ.get("GITHUB_ACTIONS") != "true":
+    pytest.importorskip("fastapi")
+    pytest.importorskip("psycopg.rows")
+    if not os.environ.get("DATABASE_URL"):
+        pytest.skip("needs DATABASE_URL", allow_module_level=True)
+
+import psycopg  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from psycopg.types.json import Jsonb  # noqa: E402
+
+from checkoutlens_api.app import SECURITY_HEADERS, create_app  # noqa: E402
+from checkoutlens_core.constants import DISCLAIMER  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+MIGRATIONS = ROOT / "db" / "migrations"
+DSN = os.environ["DATABASE_URL"]
+TOKEN = "test-admin-token-" + "x" * 32
+AUTH = {"Authorization": f"Bearer {TOKEN}"}
+FP = "sha256:" + "ab" * 32
+
+
+def _finding(**over: Any) -> dict[str, Any]:
+    f = {"pattern": "drip_pricing", "device": "desktop_1366", "status": "observed",
+         "title": "Drip pricing observed — needs review", "confidence": "high",
+         "confidence_basis": ["detector:high"], "rubric_version": "1.0.0",
+         "stage": "checkout_summary", "signal_ids": ["D1_late_mandatory_line"],
+         "limitations": [], "signal": {"target_ref": "Handling fee"},
+         "explanation": {"what": "A ₹49 'Handling fee' was added to the payable total.",
+                         "cannot_conclude": "Why the charge was added."},
+         "reason": None, "detector": {"name": "drip_pricing", "version": "1.0.0"},
+         "fingerprint": FP, "evidence": []}
+    f.update(over)
+    return f
+
+
+@pytest.fixture
+def seeded(tmp_path: Path) -> Iterator[dict[str, Any]]:
+    run_id = str(uuid.uuid4())
+    crop = b"\x89PNG\r\n\x1a\n" + os.urandom(64)
+    rel = f"{run_id}/a1/desktop_1366/step05_crop_abab_0.png"
+    (tmp_path / rel).parent.mkdir(parents=True)
+    (tmp_path / rel).write_bytes(crop)
+    sha = hashlib.sha256(crop).hexdigest()
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+        for name in ("0001_init.up.sql", "0002_runs.up.sql", "0003_evidence.up.sql"):
+            c.execute((MIGRATIONS / name).read_text())  # type: ignore[arg-type]
+        c.execute("""INSERT INTO targets (id, name, kind, base_url, enabled)
+                     VALUES ('tgt_pl', 'PatternLab', 'patternlab', 'http://patternlab', true)""")
+        c.execute("""INSERT INTO audit_runs (id, target_id, journey_id, journey_version,
+                         scenario_id, devices, status, current_attempt, completed_attempt,
+                         idempotency_key, finished_at)
+                     VALUES (%s, 'tgt_pl', 'pl-basic', 1, 'sc-1', ARRAY['desktop_1366'],
+                             'succeeded', 1, 1, %s, now())""", (run_id, uuid.uuid4().hex))
+        c.execute("""INSERT INTO device_runs (run_id, attempt, device, status, boundary_reached)
+                     VALUES (%s, 1, 'desktop_1366', 'succeeded', true)""", (run_id,))
+        for idx, stage in ((1, "pdp"), (5, "checkout_summary")):
+            c.execute("""INSERT INTO audit_steps (run_id, attempt, device, idx, op, stage,
+                                                  redacted_url, ts)
+                         VALUES (%s, 1, 'desktop_1366', %s, 'snapshot', %s, '/x', now())""",
+                      (run_id, idx, stage))
+        c.execute("""INSERT INTO findings (run_id, attempt, fingerprint, pattern, device, stage,
+                                           payload)
+                     VALUES (%s, 1, %s, 'drip_pricing', 'desktop_1366', 'checkout_summary', %s)""",
+                  (run_id, FP, Jsonb(_finding())))
+        c.execute("""INSERT INTO artefacts (run_id, attempt, device, kind, path, sha256, bytes,
+                                            redaction_version, expires_at)
+                     VALUES (%s, 1, 'desktop_1366', 'crop', %s, %s, %s, 'r1',
+                             now() + interval '1 day')""", (run_id, rel, sha, len(crop)))
+        crop_id = c.execute(
+            """INSERT INTO evidence (run_id, attempt, finding_fingerprint, kind, artefact_path,
+                                     sha256, redaction_version, payload)
+               VALUES (%s, 1, %s, 'screenshot_crop', %s, %s, 'r1', %s) RETURNING id""",
+            (run_id, FP, rel, sha, Jsonb({"stage": "checkout_summary", "what": "bill_line",
+                                          "text": "Handling fee ₹49",
+                                          "source_screenshot": "x/step05.png"}))).fetchone()
+        dom_id = c.execute(
+            """INSERT INTO evidence (run_id, attempt, finding_fingerprint, kind, payload)
+               VALUES (%s, 1, %s, 'dom_extract', %s) RETURNING id""",
+            (run_id, FP, Jsonb({"stage": "checkout_summary", "line": "Handling fee"}))
+        ).fetchone()
+        c.execute("""INSERT INTO guard_events (run_id, attempt, device, step_idx, kind, detail)
+                     VALUES (%s, 1, 'desktop_1366', 3, 'blocked_request',
+                             'POST /api/order/place')""", (run_id,))
+    yield {"run_id": run_id, "root": tmp_path, "rel": rel, "sha": sha, "crop": crop,
+           "crop_id": crop_id[0], "dom_id": dom_id[0]}
+
+
+@pytest.fixture
+def client(seeded: dict[str, Any]) -> TestClient:
+    return TestClient(create_app(DSN, seeded["root"], TOKEN))
+
+
+def _sql(sql: str, *args: Any) -> None:
+    with psycopg.connect(DSN, autocommit=True) as c:
+        c.execute(sql, args)  # type: ignore[arg-type]
+
+
+# ---------------- startup and auth ----------------
+
+def test_app_refuses_to_start_without_a_strong_token(tmp_path: Path) -> None:
+    for bad in ("", "short"):
+        with pytest.raises(RuntimeError):
+            create_app(DSN, tmp_path, bad)
+    with pytest.raises(RuntimeError):
+        create_app("", tmp_path, TOKEN)
+
+
+def test_every_v1_route_needs_the_token(client: TestClient, seeded: dict[str, Any]) -> None:
+    rid = seeded["run_id"]
+    paths = ["/v1/audits", f"/v1/audits/{rid}", f"/v1/audits/{rid}/report",
+             f"/v1/audits/{rid}/guard-events", f"/v1/evidence/{seeded['crop_id']}"]
+    for p in paths:
+        assert client.get(p).status_code == 401, p
+        assert client.get(p, headers={"Authorization": "Bearer wrong"}).status_code == 401, p
+        assert client.get(p, headers={"Authorization": TOKEN}).status_code == 401, p
+        assert client.get(p, headers=AUTH).status_code == 200, p
+    assert client.get("/healthz").status_code == 200
+
+
+def test_routes_are_read_only_and_take_ids_not_urls(client: TestClient) -> None:
+    routes = {(r.path, m) for r in client.app.routes  # type: ignore[attr-defined]
+              for m in getattr(r, "methods", set())}
+    assert {m for _, m in routes} <= {"GET", "HEAD"}
+    assert {p for p, _ in routes} == {
+        "/healthz", "/v1/audits", "/v1/audits/{audit_id}", "/v1/audits/{audit_id}/report",
+        "/v1/audits/{audit_id}/guard-events", "/v1/evidence/{evidence_id}"}
+    assert client.post("/v1/audits", headers=AUTH, json={"url": "http://x"}).status_code == 405
+    # No interactive docs or schema are exposed.
+    for p in ("/docs", "/redoc", "/openapi.json"):
+        assert client.get(p).status_code == 404
+
+
+# ---------------- report ----------------
+
+def test_report_shape_disclaimer_evidence_and_guard_panel(client: TestClient,
+                                                          seeded: dict[str, Any]) -> None:
+    r = client.get(f"/v1/audits/{seeded['run_id']}/report", headers=AUTH)
+    assert r.status_code == 200
+    for k, v in SECURITY_HEADERS.items():
+        assert r.headers[k] == v
+    rep = r.json()
+    assert rep["disclaimer"] == DISCLAIMER
+    assert rep["coverage"]["desktop_1366"] == {
+        "status": "succeeded", "boundary": "reached", "failure_reason": None,
+        "stages": {"pdp": "captured", "checkout_summary": "captured"}}
+    assert rep["guard_events"]["count"] == 1
+    assert rep["guard_events"]["events"][0]["kind"] == "blocked_request"
+    [f] = rep["findings"]
+    assert f["title"].endswith("observed — needs review")
+    kinds = {e["kind"]: e for e in f["evidence"]}
+    assert kinds["screenshot_crop"]["image"] == f"/v1/evidence/{seeded['crop_id']}"
+    assert kinds["screenshot_crop"]["sha256"] == seeded["sha"]
+    assert "source_screenshot" not in kinds["screenshot_crop"]["payload"]
+    assert rep["summary"]["observed_by_pattern"] == {"drip_pricing": 1}
+
+    s = client.get(f"/v1/audits/{seeded['run_id']}", headers=AUTH).json()
+    assert s["guard_events"] == 1 and s["summary"]["observed"] == 1
+    assert s["disclaimer"] == DISCLAIMER and "findings" not in s
+    lst = client.get("/v1/audits", headers=AUTH).json()
+    assert lst["audits"][0]["observed"] == 1 and lst["disclaimer"] == DISCLAIMER
+
+
+def test_report_with_banned_wording_is_not_served(client: TestClient,
+                                                  seeded: dict[str, Any]) -> None:
+    bad = _finding(explanation={"what": "This checkout is illegal."})
+    _sql("UPDATE findings SET payload = %s WHERE run_id = %s", Jsonb(bad), seeded["run_id"])
+    r = client.get(f"/v1/audits/{seeded['run_id']}/report", headers=AUTH)
+    assert r.status_code == 500 and "illegal" not in r.text
+
+
+def test_observed_finding_without_evidence_is_not_served(client: TestClient,
+                                                         seeded: dict[str, Any]) -> None:
+    _sql("DELETE FROM evidence WHERE run_id = %s", seeded["run_id"])
+    assert client.get(f"/v1/audits/{seeded['run_id']}/report",
+                      headers=AUTH).status_code == 500
+
+
+def test_unknown_or_malformed_audit_ids(client: TestClient) -> None:
+    assert client.get(f"/v1/audits/{uuid.uuid4()}/report", headers=AUTH).status_code == 404
+    assert client.get("/v1/audits/not-a-uuid/report", headers=AUTH).status_code == 404
+    assert client.get("/v1/audits/..%2F..%2Fetc/report", headers=AUTH).status_code == 404
+
+
+# ---------------- evidence images ----------------
+
+def test_evidence_image_is_served_with_its_hash(client: TestClient,
+                                                seeded: dict[str, Any]) -> None:
+    r = client.get(f"/v1/evidence/{seeded['crop_id']}", headers=AUTH)
+    assert r.status_code == 200 and r.content == seeded["crop"]
+    assert r.headers["content-type"] == "image/png"
+    assert r.headers["x-evidence-sha256"] == seeded["sha"]
+
+
+def test_tampered_evidence_is_refused(client: TestClient, seeded: dict[str, Any]) -> None:
+    (seeded["root"] / seeded["rel"]).write_bytes(b"\x89PNG tampered")
+    assert client.get(f"/v1/evidence/{seeded['crop_id']}", headers=AUTH).status_code == 409
+
+
+def test_expired_evidence_is_refused(client: TestClient, seeded: dict[str, Any]) -> None:
+    _sql("UPDATE artefacts SET expires_at = now() - interval '1 second' WHERE path = %s",
+         seeded["rel"])
+    assert client.get(f"/v1/evidence/{seeded['crop_id']}", headers=AUTH).status_code == 410
+
+
+def test_evidence_path_outside_the_root_is_refused(client: TestClient,
+                                                   seeded: dict[str, Any]) -> None:
+    outside = seeded["root"].parent / "outside.png"
+    outside.write_bytes(seeded["crop"])
+    rel = "../outside.png"
+    _sql("""INSERT INTO artefacts (run_id, attempt, device, kind, path, sha256, bytes,
+                                   redaction_version, expires_at)
+            VALUES (%s, 1, 'desktop_1366', 'crop', %s, %s, 1, 'r1', now() + interval '1 day')""",
+         seeded["run_id"], rel, seeded["sha"])
+    _sql("UPDATE evidence SET artefact_path = %s WHERE id = %s", rel, seeded["crop_id"])
+    assert client.get(f"/v1/evidence/{seeded['crop_id']}", headers=AUTH).status_code == 404
+
+
+def test_only_crop_evidence_has_an_image(client: TestClient, seeded: dict[str, Any]) -> None:
+    assert client.get(f"/v1/evidence/{seeded['dom_id']}", headers=AUTH).status_code == 404
+    assert client.get("/v1/evidence/999999", headers=AUTH).status_code == 404
+    assert client.get("/v1/evidence/abc", headers=AUTH).status_code == 422
