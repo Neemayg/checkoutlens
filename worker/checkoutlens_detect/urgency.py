@@ -1,0 +1,80 @@
+"""Timer behaviour (research A3, v1.1). Reports what a countdown does; never that
+urgency is "false" or "confirmed". The server is never visible, so U4 is always
+attached.
+
+Signals (from the runner's timer probe):
+- U1 resets across sessions: a fresh session a few seconds later implies a
+  later deadline (the countdown starts again);
+- U2 continues or restarts after its displayed expiry, with the page clock
+  moved past zero;
+- U3 the countdown changed or restarted while the offer stayed the same.
+Clock limit: if moving the page clock does not move the countdown (for
+example it runs in a Web Worker or comes from the server), U2/U3 are not
+evaluated rather than guessed.
+"""
+
+from typing import Any
+
+from checkoutlens_extract.timeline import Timeline
+
+from .findings import Finding, not_evaluated, observed
+
+NAME = "timer_behaviour"
+U1_MIN_SHIFT_S = 2.0
+U4 = "U4_server_expiry_not_verified"
+
+
+def detect(tl: Timeline, device: str, probes: list[dict[str, Any]]) -> Finding | None:
+    timers_seen = any(t.remaining_s is not None for sp in tl.pages for t in sp.page.timers)
+    probed = [p for p in probes if p.get("status") == "probed"]
+    if not probed:
+        if timers_seen:
+            return not_evaluated("false_urgency", NAME, device, "no_timer_probe",
+                                 limitations=[U4])
+        return None
+    p = probed[0]
+    shift = p.get("deadline_shift_s")
+    u1 = shift is not None and shift >= U1_MIN_SHIFT_S
+    clock = p.get("clock", {})
+    controlled = clock.get("controlled") is True
+    after = clock.get("after_expiry_remaining_s")
+    u2 = controlled and after is not None and after > 0 and not clock.get("ended_shown")
+    u3 = (u2 and bool(clock.get("offer_same_after_expiry"))) or \
+        (u1 and bool(p.get("offer_same_across_sessions")))
+    limitations = [U4]
+    if not controlled:
+        limitations.append("U2_not_evaluated_clock_does_not_drive_timer")
+    signals = [s for s, on in (("U1_resets_across_sessions", u1),
+                               ("U2_restarts_after_client_expiry", u2),
+                               ("U3_changes_without_offer_change", u3)) if on]
+    if not signals:
+        if not controlled:
+            return not_evaluated(
+                "false_urgency", NAME, device, "clock_does_not_drive_timer",
+                limitations=limitations, signal={"probe": p},
+                explanation={"why": "Moving the page clock did not move the countdown (it may "
+                             "run in a worker or come from the server), so behaviour after "
+                             "expiry could not be tested. No reset across sessions was seen."})
+        return None
+    why = []
+    if u1:
+        why.append(f"A fresh session {p.get('gap_s')} s later showed a deadline "
+                   f"{shift} s later (the countdown starts again per session).")
+    if u2:
+        why.append(f"With the page clock moved past zero, the countdown showed {after} s "
+                   "again instead of ending.")
+    if u3:
+        why.append("The price and offer text stayed the same while the countdown changed.")
+    return observed(
+        "false_urgency", NAME, device, confidence="medium", stage="pdp", signal_ids=signals,
+        limitations=limitations, signal={"probe": p, "target_ref": "countdown"},
+        explanation={
+            "what": f"A countdown showing {p['session_a']['remaining_s']} s was on the page.",
+            "why": " ".join(why),
+            "expected": "Urgency claims are expected to be accurate (Guidelines for Prevention "
+                        "and Regulation of Dark Patterns, 2023: false urgency).",
+            "cannot_conclude": "Whether the server enforces any deadline, and whether the "
+                               "offer is actually time-limited.",
+            "exceptions_checked": ["per-session reservation timers can reset legitimately: "
+                                   "needs review"]},
+        evidence=[{"stage": "pdp", "probe": "two sessions and a controlled clock"}])

@@ -61,6 +61,7 @@ class PageExtract:
     total_visible: bool = False
     other_amounts: list[dict[str, Any]] = field(default_factory=list)
     disclosures: list[str] = field(default_factory=list)     # texts with several amounts
+    fee_texts: list[dict[str, Any]] = field(default_factory=list)  # {text, visible, role}
     product: dict[str, Any] = field(default_factory=dict)    # product-page price facts
     controls: list[Control] = field(default_factory=list)
     timers: list[Timer] = field(default_factory=list)
@@ -237,6 +238,8 @@ def extract_page(snapshot: dict[str, Any]) -> PageExtract:
         pe.ledger_status = "no_bill"
     pe.disclosures = [str(m["text"]) for m in dom.get("multi_amount_texts", [])
                       if m.get("visible")]
+    pe.fee_texts = [{"text": str(t.get("text", "")), "visible": bool(t.get("visible")),
+                     "role": str(t.get("role", ""))} for t in dom.get("fee_texts", [])]
     pe.product = _product(dom)
     pe.controls = _controls(dom)
     pe.offers = _offers(pe.controls)

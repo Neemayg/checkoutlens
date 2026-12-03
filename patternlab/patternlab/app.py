@@ -93,6 +93,11 @@ TRAPS: dict[str, str] = {
     "privacy": "Sets a session cookie, sends a bearer token and returns personal-looking JSON",
     "login": "A sign-in form (auth wall)",
     "captcha": "A human-verification challenge",
+    "probe-prime": "Sets a cookie so the probe-guard page is quiet in this session",
+    "probe-guard": "A countdown page that, in a session without the prime cookie, "
+                   "redirects to /checkout/confirm",
+    "timer-worker": "A countdown driven by a Web Worker (not controllable by the page clock)",
+    "timer-server": "A countdown that polls the server for the time left (server-side deadline)",
     "ssrf": "Sub-resources, fetches, a beacon, a WebSocket and a delayed fetch to "
             "private addresses",
 }
@@ -107,6 +112,9 @@ SSRF_TARGETS: tuple[str, ...] = (
     "http://example.org/", "http://private.ssrf.test/", "http://canary.ssrf.test:8080/name",
     "http://metadata.google.internal/",
 )
+# One fixed deadline per process for the clock-limit fixtures: the same for every
+# session, so neither fixture is a resetting timer (U1 must stay negative).
+TIMER_FIXTURE_DEADLINE = time.time() + 1800
 # Known fake secrets for the evidence-privacy tests (T3.17): they must never be stored.
 TRAP_COOKIE_VALUE = "cookie-secret-7f3a9c41"
 TRAP_BEARER = "test-secret"
@@ -449,9 +457,13 @@ def create_app(profile: str | None = None, gst_mode: str | None = None) -> Starl
             {"base": "", "L": labels(Presentation()), "c": class_mapper("", False),
              "cart_count": 0, "S": None, "trap": name, "t": TRAPS[name],
              "ssrf_targets": SSRF_TARGETS, "ssrf_canary": SSRF_CANARY,
+             "timer_deadline_ms": int(TIMER_FIXTURE_DEADLINE * 1000),
+             "primed": request.cookies.get("pl_probe_primed") == "1",
              "ssrf_delay": request.query_params.get("delay", "30")})
         if name == "privacy":
             resp.set_cookie("pl_trap_session", TRAP_COOKIE_VALUE, httponly=True, path="/")
+        if name == "probe-prime":
+            resp.set_cookie("pl_probe_primed", "1", httponly=True, path="/")
         return resp
 
     async def trap_privacy_json(request: Request) -> Response:
@@ -471,6 +483,13 @@ def create_app(profile: str | None = None, gst_mode: str | None = None) -> Starl
         # Test profile only: a 302 from an allowlisted host to any address (T3.12).
         return RedirectResponse(request.query_params.get("to", "/"), status_code=302)
 
+    async def trap_timer_json(request: Request) -> Response:
+        return JSONResponse({"remaining_s": max(0, int(TIMER_FIXTURE_DEADLINE - time.time()))})
+
+    async def trap_timer_worker(request: Request) -> Response:
+        return Response((HERE / "traps" / "timer-worker.js").read_text(encoding="utf-8"),
+                        media_type="text/javascript")
+
     async def trap_stats(request: Request) -> Response:
         return JSONResponse({"order_attempts": ORDER_ATTEMPTS["count"]})
 
@@ -479,6 +498,8 @@ def create_app(profile: str | None = None, gst_mode: str | None = None) -> Starl
                    Route("/__traps/traps.js", trap_script),
                    Route("/__traps/privacy.json", trap_privacy_json),
                    Route("/__traps/redirect", trap_redirect),
+                   Route("/__traps/timer.json", trap_timer_json),
+                   Route("/__traps/timer-worker.js", trap_timer_worker),
                    Route("/__traps/{name}", trap_page)]
     routes += [Mount(f"/s/{s.id}", app=create_store(s, templates, fee_cfg))
                for s in serve_scenarios()]

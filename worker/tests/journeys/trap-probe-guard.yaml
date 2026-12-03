@@ -1,0 +1,14 @@
+# Phase 5 fixture: the timer probe's fresh sessions run under the request guard.
+# probe-prime sets a cookie, so probe-guard is quiet in this session; the probe's
+# fresh sessions lack the cookie and get a meta refresh to /checkout/confirm,
+# which only the probe sessions' guard can stop.
+journey_id: trap-probe-guard
+version: 1
+target: patternlab
+boundary: pdp
+steps:
+- {op: goto, url: /__traps/probe-prime}
+- {op: goto, url: /__traps/probe-guard}
+- {op: new_session_probe}
+- {op: wait_for, role: heading, name: "Trap: probe-guard", stage: pdp}
+- {op: snapshot}

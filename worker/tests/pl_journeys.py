@@ -26,6 +26,7 @@ def journey_for(scen: Scenario) -> Journey:
     steps: list[dict[str, Any]] = []
     for sku in PDP_SKUS:
         steps += [{"op": "goto", "url": f"/products/{sku}", "stage": "pdp"}, {"op": "snapshot"}]
+    steps.append({"op": "new_session_probe"})   # timer behaviour U1-U3 (no-op without a timer)
     steps += [
         {"op": "click", "role": "button", "name": lab["add_to_cart"], "expect_nav": "^/cart$",
          "allow_requests": [{"method": "POST", "path": "^/cart/add$"}]},
@@ -52,4 +53,5 @@ def journey_for(scen: Scenario) -> Journey:
         {"op": "snapshot"},
     ]
     return parse_journey({"journey_id": f"pl-{scen.id}", "version": 1, "target": "patternlab",
-                          "boundary": "checkout_summary", "steps": steps})
+                          "boundary": "checkout_summary", "steps": steps,
+                          "intended_items": [{"sku": PDP_SKUS[1], "qty": 1}]})

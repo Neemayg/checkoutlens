@@ -9,13 +9,15 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from playwright.sync_api import Browser, Page
 from playwright.sync_api import Error as PlaywrightError
 
-from .capture import ArtefactStore, NetworkLog, capture_snapshot
+from checkoutlens_extract.timers import parse_timer
+
+from .capture import EXTRACT_JS, ArtefactStore, NetworkLog, capture_snapshot
 from .guard import GuardEvent, RequestGuard
 from .journey import Journey
 from .launch import new_context
@@ -24,6 +26,7 @@ from .redact import redact_url
 from .walls import Wall, detect_wall
 
 ACTION_TIMEOUT_MS = 30_000
+PROBE_GAP_S = 4.0     # real time between the two sessions compared for U1
 STEP_TIMEOUT_S = 60
 DEVICE_TIMEOUT_S = 300
 POLL_MS = 100
@@ -84,6 +87,7 @@ class DeviceRun:
     def __init__(self, browser: Browser, journey: Journey, target: Target, device: str,
                  store: ArtefactStore | None = None, trace: bool = False) -> None:
         self.journey, self.target, self.device, self.store = journey, target, device, store
+        self.browser = browser
         # Traces hold full network and DOM detail: PatternLab only (architecture §11).
         self.trace = trace and target.kind == "patternlab" and store is not None
         self.context = new_context(browser, device)
@@ -137,6 +141,102 @@ class DeviceRun:
         return lambda: bool(loc.count() > 0 and loc.first.is_visible())
 
 
+    # --- timer probe (Phase 5, signals U1-U3) ---------------------------------
+    def _read_timer(self, page: Page) -> tuple[int | None, bool, str]:
+        """(remaining seconds of the first visible countdown, an 'ended' text shown,
+        the offer text around it) as the page shows them now."""
+        dom = page.evaluate(EXTRACT_JS)
+        remaining, ended, offer = None, False, ""
+        for t in dom.get("timers", []):
+            if not t.get("visible"):
+                continue
+            parsed = parse_timer(str(t["text"]), str(t.get("context", "")))
+            if parsed and parsed.remaining_s is not None and remaining is None:
+                remaining = parsed.remaining_s
+                offer = str(t.get("context", "")).replace(str(t["text"]), "").strip()
+            if parsed and parsed.ended:
+                ended = True
+        if not ended and any("ended" in str(t.get("text", "")).lower()
+                             for t in dom.get("timers", []) if t.get("visible")):
+            ended = True
+        prices = sorted(str(a["amount_text"]) for a in dom.get("amounts", [])
+                        if a.get("visible") and not a.get("struck"))
+        return remaining, ended, offer + " | " + " ".join(prices[:3])
+
+    def _guarded_page(self, clock_at: float | None = None) -> tuple[Any, RequestGuard, Page]:
+        """A fresh context with the same guard, proxy and allowlist as the run."""
+        ctx = new_context(self.browser, self.device)
+        ctx.set_default_timeout(ACTION_TIMEOUT_MS)
+        guard = RequestGuard(self.target.allowed_hosts, self.prefix)
+        guard.install(ctx)
+        page = ctx.new_page()
+        guard.watch_page(page)
+        if clock_at is not None:
+            page.clock.install(time=clock_at)
+        return ctx, guard, page
+
+    def _probe_visit(self, url: str, clock_at: float | None = None
+                     ) -> tuple[Any, RequestGuard, Page]:
+        ctx, guard, page = self._guarded_page(clock_at)
+        rel = _rel(url, self.prefix) or "/"
+        guard.begin_step(self.guard.step.idx, [], "^" + re.escape(rel) + "$", False)
+        page.goto(url, wait_until="load")
+        page.wait_for_timeout(300)
+        return ctx, guard, page
+
+    def _merge_probe_guard(self, guard: RequestGuard) -> None:
+        for ev in guard.events:
+            self.guard.events.append(ev)
+        if guard.aborted is not None:
+            raise GuardStop()
+
+    def _timer_probe(self) -> dict[str, Any]:
+        """U1: compare implied deadlines of this session and a fresh one a few
+        seconds later. U2/U3: in a fresh session with a controlled page clock,
+        check the clock actually drives the timer, then jump past its expiry."""
+        url = self.page.url
+        r_a, _, offer_a = self._read_timer(self.page)
+        t_a = time.time()
+        if r_a is None:
+            return {"status": "no_timer"}
+        out: dict[str, Any] = {"status": "probed", "session_a": {"remaining_s": r_a}}
+        self.page.wait_for_timeout(int(PROBE_GAP_S * 1000))
+        ctx, guard, page = self._probe_visit(url)
+        try:
+            r_b, _, offer_b = self._read_timer(page)
+            t_b = time.time()
+        finally:
+            ctx.close()
+        self._merge_probe_guard(guard)
+        out["session_b"] = {"remaining_s": r_b}
+        out["gap_s"] = round(t_b - t_a, 1)
+        out["deadline_shift_s"] = None if r_b is None else round((t_b + r_b) - (t_a + r_a), 1)
+        out["offer_same_across_sessions"] = offer_a == offer_b
+        # Controlled clock: a fresh session whose page clock we can move.
+        ctx, guard, page = self._probe_visit(url, clock_at=time.time())
+        try:
+            r0, _, offer0 = self._read_timer(page)
+            clock: dict[str, Any] = {"r0": r0}
+            if r0 is not None:
+                half = max(30, r0 // 2)
+                page.clock.fast_forward(half * 1000)
+                page.wait_for_timeout(200)
+                r1, _, _ = self._read_timer(page)
+                # Driven by the page clock if the reading fell by about `half`.
+                controlled = r1 is not None and abs((r0 - r1) - half) <= 3
+                clock.update({"half_s": half, "r1": r1, "controlled": controlled})
+                if controlled:
+                    page.clock.fast_forward((r0 - half + 5) * 1000)
+                    page.wait_for_timeout(200)
+                    r2, ended, offer2 = self._read_timer(page)
+                    clock.update({"after_expiry_remaining_s": r2, "ended_shown": ended,
+                                  "offer_same_after_expiry": offer2 == offer0})
+            out["clock"] = clock
+        finally:
+            ctx.close()
+        self._merge_probe_guard(guard)
+        return out
+
     def run(self) -> DeviceResult:
         stage: str | None = None
         try:
@@ -173,7 +273,7 @@ class DeviceRun:
                     self._wait_until(self._visible(step.role, step.name),
                                      f"{step.role} {step.name!r}")
                 elif step.op == "new_session_probe":
-                    pass  # timer probes arrive with the urgency detector (Phase 5)
+                    probe = self._timer_probe()
                 if time.monotonic() > step_end:
                     raise TimeoutError(f"step {idx + 1} exceeded {STEP_TIMEOUT_S} s")
                 self._check(walls=True)
@@ -182,6 +282,8 @@ class DeviceRun:
                 if step.op == "snapshot":
                     rec.snapshot = capture_snapshot(self.page, self.store, idx)
                     self._check()
+                elif step.op == "new_session_probe":
+                    rec.snapshot = {"timer_probe": probe}
                 self.result.steps.append(rec)
             self.result.boundary_reached = stage == self.journey.boundary
             self.result.status = "succeeded" if self.result.boundary_reached else "partial"

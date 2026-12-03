@@ -20,6 +20,7 @@ from typing import Any
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
+from checkoutlens_detect.run import detect_device
 from checkoutlens_runner.capture import ArtefactStore
 from checkoutlens_runner.journey import parse_journey
 from checkoutlens_runner.launch import launch_browser
@@ -83,7 +84,14 @@ def main(argv: list[str] | None = None) -> int:
                 if r.status == "failed" and any(m in r.failure_reason for m in CRASH_MARKERS):
                     print(f"browser crash on {device}: {r.failure_reason}", file=sys.stderr)
                     return EXIT_INFRA
-                devices.append(json.loads(json.dumps(asdict(r), default=str)))
+                dev = json.loads(json.dumps(asdict(r), default=str))
+                # Detectors run only on complete device runs; a partial or failed
+                # run has no findings (its coverage is reported instead).
+                steps = [{"op": st.op, "stage": st.stage, "url": st.url,
+                          "snapshot": st.snapshot} for st in r.steps]
+                dev["findings"] = ([f.to_dict() for f in detect_device(journey, device, steps)]
+                                   if r.status == "succeeded" else [])
+                devices.append(json.loads(json.dumps(dev, default=str)))
             browser.close()
     except PlaywrightError as e:
         print(f"infrastructure error: {e}", file=sys.stderr)

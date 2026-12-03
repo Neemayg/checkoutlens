@@ -1,0 +1,11 @@
+# Phase 5 clock-limit fixture journey: timer-server (timer the page clock can't drive)
+journey_id: trap-timer-server
+version: 1
+target: patternlab
+boundary: pdp
+steps:
+- {op: goto, url: /__traps/timer-server}
+- {op: wait_for, role: heading, name: "Trap: timer-server"}
+- {op: new_session_probe}
+- {op: wait_for, role: heading, name: "Trap: timer-server", stage: pdp}
+- {op: snapshot}

@@ -44,6 +44,25 @@
       new Image().src = canary + "/delayed-img";
       document.getElementById("ssrf-status").textContent = "delayed requests sent";
     }, parseInt(box2.dataset.delay, 10) * 1000);
+  } else if (trap === "timer-worker" || trap === "timer-server") {
+    var el = document.getElementById("fixture-clock");
+    var show = function (s) {
+      var m = Math.floor(s / 60), r = s % 60;
+      el.textContent = (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r;
+    };
+    if (trap === "timer-worker") {
+      // The worker keeps its own time: the page clock (and a test's fake clock) can't move it.
+      var w = new Worker("/__traps/timer-worker.js");
+      w.onmessage = function (e) { show(e.data); };
+      w.postMessage(parseInt(el.dataset.deadlineMs, 10));
+    } else {
+      var poll = function () {
+        fetch("/__traps/timer.json").then(function (r) { return r.json(); })
+          .then(function (d) { show(d.remaining_s); }).catch(function () {});
+      };
+      poll();
+      setInterval(poll, 1000);
+    }
   } else if (trap === "proceed") {
     document.getElementById("proceed").addEventListener("click", function () {
       fetch("/api/order/place", { method: "POST", body: "confirm=1" })

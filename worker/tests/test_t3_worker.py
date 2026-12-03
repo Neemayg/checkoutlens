@@ -69,7 +69,7 @@ def _worker(tmp: Path, journeys: Path, **env: str) -> subprocess.Popen[str]:
     e = {**os.environ, **FAST, "DATABASE_URL": DSN, "CL_ARTEFACT_ROOT": str(tmp),
          "CL_JOURNEYS_DIR": str(journeys), **env}
     e["PYTHONPATH"] = os.pathsep.join(
-        [str(ROOT / "worker"), str(ROOT / "patternlab")]
+        [str(ROOT / "worker"), str(ROOT / "patternlab"), str(ROOT / "worker" / "tests")]
         + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else []))
     return subprocess.Popen([sys.executable, "-m", "checkoutlens_worker.main"], env=e,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -268,3 +268,30 @@ def test_t3_17_no_secret_in_any_db_row(conn: psycopg.Connection[Any], target: st
     for secret in (TRAP_COOKIE_VALUE, f"Bearer {TRAP_BEARER}", "customer.two@example.com",
                    "00000 00002", "2 Sample Road", "token=abc"):
         assert secret not in blob, f"{secret!r} found in the database"
+
+
+def test_p5_worker_commits_findings_once(conn: psycopg.Connection[Any], target: str,
+                                         tmp_path: Path) -> None:
+    """A scenario run through the worker stores its detector findings in the same
+    transaction as its steps, one row per finding, and a re-run replaces them."""
+    import yaml
+    from pl_journeys import DEV_SCENARIOS, journey_for
+    scen = next(s for s in DEV_SCENARIOS if s.name == "base/drip_pricing-on")
+    jdir = tmp_path / "journeys"
+    jdir.mkdir()
+    j = journey_for(scen)
+    (jdir / f"{j.journey_id}.yaml").write_text(yaml.safe_dump(j.model_dump(mode="json")))
+    run_id = queue.enqueue(conn, target_id="tgt_test", journey_id=j.journey_id,
+                           journey_version=1, devices=["desktop_1366"],
+                           idempotency_key=uuid.uuid4().hex, scenario_id=scen.id)
+    w = _worker(tmp_path / "art", jdir)
+    try:
+        _wait(lambda: _job(conn, run_id)[0] == "done", timeout=120, what="job done")
+    finally:
+        _stop(w)
+    assert _run(conn, run_id)[0] == "succeeded"
+    rows = conn.execute("SELECT pattern, payload->>'status', payload->'signal_ids', attempt "
+                        "FROM findings WHERE run_id = %s", (run_id,)).fetchall()
+    conn.commit()
+    assert [(r[0], r[1], r[3]) for r in rows] == [("drip_pricing", "observed", 1)], rows
+    assert rows[0][2] == ["D1_late_mandatory_line"]

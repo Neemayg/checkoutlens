@@ -126,8 +126,20 @@
     timers.push({ text: t, context: ctx.slice(0, 200), visible: visible(el), section: section(el) });
   }
 
+  // Fee-related texts (with or without an amount), including hidden ones such as
+  // tooltips: the "earlier disclosure" search for drip pricing reads these.
+  const FEE = /deliver|shipping|\bfees?\b|charges?|\bgst\b|\btax|handling|platform|convenience|packag|surge|डिलीवरी|शुल्क/i;
+  const fee_texts = [];
+  for (const el of all) {
+    const t = text(el);
+    if (!t || t.length > 240 || !FEE.test(t) || [...el.children].some((c) => FEE.test(text(c)))) continue;
+    if (el.closest("button, a[href], label, select, option")) continue;
+    fee_texts.push({ text: t, visible: visible(el), role: el.getAttribute("role") || "",
+                     section: section(el) });
+  }
+
   const headings = [...document.body.querySelectorAll("h1, h2, h3")].map((h) => ({
     level: Number(h.tagName[1]), text: text(h), visible: visible(h) }));
-  return { amounts, multi_amount_texts: multi, image_rows, controls, timers, headings,
+  return { amounts, multi_amount_texts: multi, image_rows, controls, timers, headings, fee_texts,
            lang: document.documentElement.lang || "" };
 })()

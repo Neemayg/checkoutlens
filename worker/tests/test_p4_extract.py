@@ -17,12 +17,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pl_journeys import DEV_SCENARIOS, journey_for
-from playwright.sync_api import Browser
+from pl_journeys import DEV_SCENARIOS
 from starlette.testclient import TestClient
 
 from checkoutlens_extract.timeline import Timeline, build_timeline
-from checkoutlens_runner.runner import Target, run_device
 from patternlab.app import create_app
 from patternlab.scenario_set import DECLINE_TEXT, NEWSLETTER_LABEL
 from patternlab.scenarios import Scenario
@@ -35,19 +33,14 @@ _RUNS: dict[tuple[str, str], Timeline] = {}
 
 
 @pytest.fixture(scope="module")
-def runs(browser: Browser, patternlab_url: str) -> Iterator[dict[tuple[str, str], Timeline]]:
-    """Run every dev scenario once per device (shared by all tests here)."""
-    host = patternlab_url.split("//", 1)[1]
-    for scen in DEV_SCENARIOS:
-        for dev in DEVICES:
-            r = run_device(browser, journey_for(scen),
-                           Target(base_url=f"{patternlab_url}/s/{scen.id}",
-                                  allowed_hosts=frozenset({host})), dev)
-            assert r.status == "succeeded", (scen.name, dev, r.failure_reason)
-            assert not r.guard_events, (scen.name, dev, r.guard_events)
-            steps = [{"stage": s.stage, "url": s.url, "snapshot": s.snapshot}
-                     for s in r.steps if s.op == "snapshot"]
-            _RUNS[(scen.name, dev)] = build_timeline(steps)
+def runs(dev_runs: dict[tuple[str, str], Any]) -> Iterator[dict[tuple[str, str], Timeline]]:
+    """Timelines of every dev scenario on both devices (runs shared via conftest)."""
+    for (name, dev), r in dev_runs.items():
+        assert r.status == "succeeded", (name, dev, r.failure_reason)
+        assert not r.guard_events, (name, dev, r.guard_events)
+        steps = [{"stage": s.stage, "url": s.url, "snapshot": s.snapshot}
+                 for s in r.steps if s.op == "snapshot"]
+        _RUNS[(name, dev)] = build_timeline(steps)
     yield _RUNS
 
 

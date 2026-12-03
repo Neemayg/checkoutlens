@@ -23,7 +23,7 @@ python_version = "3.12"
 strict = true
 mypy_path = "worker:patternlab"
 files = ["worker/checkoutlens_core", "worker/checkoutlens_runner", "worker/checkoutlens_worker",
-         "worker/checkoutlens_extract", "scripts/check_repo_hygiene.py", "patternlab/patternlab"]
+         "worker/checkoutlens_extract", "worker/checkoutlens_detect", "scripts/check_repo_hygiene.py", "patternlab/patternlab"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "patternlab/tests", "worker/tests"]

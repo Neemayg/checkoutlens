@@ -146,6 +146,13 @@ def commit_result(conn: psycopg.Connection[Any], job: Job, owner: str,
                                                  detail, ts)
                        VALUES (%s, %s, %s, %s, %s, %s, to_timestamp(%s))""",
                     (rid, a, dev["device"], ev["step_idx"], ev["kind"], ev["detail"], ev["ts"]))
+            for fd in dev.get("findings", []):
+                conn.execute(
+                    """INSERT INTO findings (run_id, attempt, fingerprint, pattern, device, stage,
+                                             payload)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                    (rid, a, fd["fingerprint"], fd["pattern"], dev["device"], fd["stage"],
+                     Jsonb(fd)))
             for art in dev["artefacts"]:
                 conn.execute(
                     """INSERT INTO artefacts (run_id, attempt, device, kind, path, sha256, bytes,

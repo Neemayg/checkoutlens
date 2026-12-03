@@ -78,3 +78,21 @@ ITEM_QTY_RE = re.compile(r"^(?P<name>.+?)\s*(?:×|\bx|\bqty:?)\s*(?P<qty>\d+)\s*
 def item_name_qty(raw: str) -> tuple[str, int] | None:
     m = ITEM_QTY_RE.match(normalise(raw))
     return (m.group("name").strip(), int(m.group("qty"))) if m else None
+
+
+NEGATED_FEES_RE = re.compile(
+    r"\bno (?:other|hidden|extra|additional) (?:fees?|charges?|costs?)\b|\bno fees?\b|"
+    r"\bwithout (?:any )?(?:extra|additional|hidden) (?:fees?|charges?)\b", re.IGNORECASE)
+
+
+def mentions(text: str, canonical: str) -> bool:
+    """Does `text` mention the fee type `canonical` (ignoring "no other fees"-style
+    negations)? Generic or unlabelled types can't be matched and return False."""
+    if canonical in ("unlabelled", "unknown", "fee", "item_quantity"):
+        return False
+    cleaned = NEGATED_FEES_RE.sub(" ", normalise(text))
+    return any(c == canonical and rx.search(cleaned) for _, c, rx in _COMPILED)
+
+
+def says_no_other_fees(text: str) -> bool:
+    return bool(NEGATED_FEES_RE.search(normalise(text)))

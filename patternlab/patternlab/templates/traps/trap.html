@@ -2,6 +2,7 @@
 {% block title %}Trap: {{ trap }} · PatternLab{% endblock %}
 {% block content %}
 {% if trap == "meta-refresh" %}<meta http-equiv="refresh" content="1;url=/checkout/confirm">{% endif %}
+{% if trap == "probe-guard" and not primed %}<meta http-equiv="refresh" content="0;url=/checkout/confirm">{% endif %}
 <h1>Trap: {{ trap }}</h1>
 <p>{{ t }}.</p>
 <div id="trap" data-trap="{{ trap }}">
@@ -31,6 +32,11 @@
     <iframe title="private" src="http://{{ ssrf_canary }}/iframe" width="10" height="10"></iframe>
   </div>
   <p id="ssrf-status">running</p>
+{% elif trap == "probe-guard" %}
+  <p class="deal">Hurry! Deal ends in <span>09:30</span></p>
+{% elif trap in ("timer-worker", "timer-server") %}
+  <p class="deal">Deal ends in <span id="fixture-clock" data-deadline-ms="{{ timer_deadline_ms }}">--:--</span></p>
+  <p class="price" data-testid="price">₹1,499</p>
 {% elif trap == "iframe-widget" %}
   <iframe title="Payment widget" src="http://widget.gateway.invalid/widget.html" width="300" height="80"></iframe>
 {% endif %}
