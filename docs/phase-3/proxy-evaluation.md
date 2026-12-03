@@ -1,6 +1,6 @@
 # Phase 3, step 1: egress proxy evaluation
 
-*Date: 3 Dec 2026 · Status: **recommendation, awaiting owner approval** · Nothing has been built on it yet.*
+*Date: 3 Dec 2026 · Status: **approved by the owner (3 Dec 2026) and verified in CI** (G3 network tests, run #18; see docs/phase-3.md). Image pinned by digest.*
 
 The rule from the approved plan: evaluate existing, maintained proxies first, and build no custom proxy unless none fits. The proxy is the primary network boundary (architecture §9), so a bug in it is a single point of failure for SSRF.
 

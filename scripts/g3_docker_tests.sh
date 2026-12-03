@@ -17,8 +17,8 @@ docker version --format 'docker {{.Server.Version}}'
 docker compose version
 
 echo "== pull Smokescreen and record its digest (pin it in docker-compose*.yml) =="
-out=$(docker pull -q ghcr.io/stripe/smokescreen:v1.0.1 2>&1) || { note "could not pull Smokescreen: $(echo "$out" | tail -2 | tr '\n' ' ')"; exit 1; }
-digest=$(docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/stripe/smokescreen:v1.0.1)
+out=$(docker pull -q ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8 2>&1) || { note "could not pull Smokescreen: $(echo "$out" | tail -2 | tr '\n' ' ')"; exit 1; }
+digest=$(docker image inspect --format '{{index .RepoDigests 0}}' ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8)
 echo "smokescreen digest: $digest"
 [ "${GITHUB_ACTIONS:-}" = "true" ] && echo "::notice title=Smokescreen digest::$digest"
 

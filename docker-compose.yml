@@ -28,9 +28,9 @@ services:
 
   # Egress proxy: Stripe Smokescreen v1.0.1 (MIT), production profile by
   # default (nothing allowed until a target is reviewed). See proxy/README.md.
-  # Pin: the digest is recorded when first pulled (scripts/g3_docker_tests.sh prints it).
+  # Pinned by digest (recorded from CI run #18; scripts/g3_docker_tests.sh prints it).
   proxy:
-    image: ghcr.io/stripe/smokescreen:v1.0.1
+    image: ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8
     command: ["--config-file", "/etc/smokescreen/config.yaml",
               "--egress-acl-file", "/etc/smokescreen/acl.yaml",
               "--listen-ip", "0.0.0.0", "--listen-port", "4750"]

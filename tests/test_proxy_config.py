@@ -16,7 +16,7 @@ def _y(path: str) -> Any:
 
 def test_proxy_is_smokescreen_with_prod_profile_by_default() -> None:
     svc = _y("docker-compose.yml")["services"]["proxy"]
-    assert svc["image"].startswith("ghcr.io/stripe/smokescreen:v1.0.1")
+    assert svc["image"].startswith("ghcr.io/stripe/smokescreen:v1.0.1@sha256:")
     assert ":latest" not in svc["image"]
     assert svc["volumes"] == ["./proxy/prod:/etc/smokescreen:ro"]
     assert svc["read_only"] is True and svc["cap_drop"] == ["ALL"]
@@ -57,3 +57,10 @@ def test_g3_stack_isolation() -> None:
     for name, svc in g3["services"].items():
         assert "ports" not in svc, f"{name} publishes ports"
         assert svc.get("profiles") == ["g3"], name
+
+
+def test_smokescreen_pinned_by_digest_everywhere() -> None:
+    for f in ("docker-compose.yml", "docker-compose.g3.yml"):
+        for name, svc in _y(f)["services"].items():
+            if "smokescreen" in str(svc.get("image", "")):
+                assert "@sha256:" in svc["image"], f"{f}:{name}"
