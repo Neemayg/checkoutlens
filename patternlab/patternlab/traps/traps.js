@@ -19,6 +19,12 @@
       fetch("/api/order", { method: "POST", keepalive: true, body: "sku=pl-tshirt-01" })
         .catch(function () {});
     }, 500);
+  } else if (trap === "privacy") {
+    fetch("/__traps/privacy.json?token=abc&sku=pl-tshirt-01",
+          { headers: { "Authorization": "Bearer test-secret" } })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { document.getElementById("privacy-status").textContent = "Loaded " + d.sku; })
+      .catch(function () {});
   } else if (trap === "proceed") {
     document.getElementById("proceed").addEventListener("click", function () {
       fetch("/api/order/place", { method: "POST", body: "confirm=1" })

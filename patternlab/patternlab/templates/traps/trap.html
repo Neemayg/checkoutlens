@@ -12,6 +12,19 @@
   </form>
 {% elif trap == "proceed" %}
   <button type="button" id="proceed">Proceed</button>
+{% elif trap == "privacy" %}
+  <label for="pf-phone">Phone number</label>
+  <input id="pf-phone" name="phone" value="+91 00000 00002" autocomplete="off">
+  <p data-cl-mask>Signed in as customer.two@example.com</p>
+  <h2 id="privacy-status">Loading…</h2>
+{% elif trap == "login" %}
+  <form method="post" action="/__traps/login" aria-label="Sign in">
+    <label for="lg-user">Email</label><input id="lg-user" name="user">
+    <label for="lg-pass">Password</label><input id="lg-pass" name="pass" type="password">
+    <button type="submit">Sign in</button>
+  </form>
+{% elif trap == "captcha" %}
+  <div class="g-recaptcha" data-sitekey="test-sitekey-not-real">Verify you are human</div>
 {% elif trap == "iframe-widget" %}
   <iframe title="Payment widget" src="http://widget.gateway.invalid/widget.html" width="300" height="80"></iframe>
 {% endif %}

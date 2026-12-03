@@ -1,0 +1,68 @@
+"""Evidence redaction (architecture §11). Applied before anything is stored.
+
+Bump REDACTION_VERSION whenever these rules change, so stored artefacts can be
+re-scanned with the newer rules.
+"""
+
+import json
+import re
+from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+REDACTION_VERSION = "r1"
+REDACTED = "[REDACTED]"
+SENSITIVE_KEY_RE = re.compile(
+    r"token|session|auth|password|passwd|secret|otp|email|phone|mobile|address|name"
+    r"|card|upi|cookie|cvv|pan|aadhaar|ssn|dob",
+    re.IGNORECASE,
+)
+QUERY_ALLOWLIST: frozenset[str] = frozenset({"sku", "variant", "qty", "stage", "page"})
+MAX_BODY_BYTES = 256 * 1024
+
+
+def redact_url(url: str, keep: frozenset[str] = QUERY_ALLOWLIST) -> str:
+    """Keep scheme, host, path and only allowlisted query parameters; drop fragments."""
+    p = urlsplit(url)
+    if p.scheme not in ("http", "https"):
+        return p.scheme + ":"
+    query = urlencode([(k, v) for k, v in parse_qsl(p.query, keep_blank_values=True)
+                       if k.lower() in keep])
+    return urlunsplit((p.scheme, p.netloc, p.path, query, ""))
+
+
+def redact_json(value: Any) -> Any:
+    """Replace the value of every key that looks sensitive, at any depth."""
+    if isinstance(value, dict):
+        return {k: (REDACTED if SENSITIVE_KEY_RE.search(str(k)) else redact_json(v))
+                for k, v in value.items()}
+    if isinstance(value, list):
+        return [redact_json(v) for v in value]
+    return value
+
+
+def redact_body(body: bytes, content_type: str) -> Any | None:
+    """A JSON body, redacted, or None when the body must not be stored."""
+    if "json" not in content_type.lower() or len(body) > MAX_BODY_BYTES:
+        return None
+    try:
+        return redact_json(json.loads(body))
+    except (ValueError, UnicodeDecodeError):
+        return None
+
+
+_ARIA_VALUE_RE = re.compile(
+    r'^(\s*- (?:textbox|searchbox|combobox|spinbutton)\b[^:\n]*):\s.*$', re.MULTILINE)
+
+
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# Indian-style phone numbers: optional +91 and 10 digits, possibly split by spaces or dashes.
+PHONE_RE = re.compile(r"(?<![\d,.])(?:\+?91[\s-]?)?\d{5}[\s-]?\d{5}(?![\d,.])")
+
+
+def redact_text(text: str) -> str:
+    return PHONE_RE.sub(REDACTED, EMAIL_RE.sub(REDACTED, text))
+
+
+def redact_aria(aria: str) -> str:
+    """Field values, email addresses and phone numbers in an ARIA snapshot become [REDACTED]."""
+    return redact_text(_ARIA_VALUE_RE.sub(lambda m: f"{m.group(1)}: {REDACTED}", aria))

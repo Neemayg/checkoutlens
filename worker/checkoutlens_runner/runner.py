@@ -15,9 +15,12 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Browser, Page
 from playwright.sync_api import Error as PlaywrightError
 
-from .guard import GuardEvent, RequestGuard, redact_url
+from .capture import ArtefactStore, NetworkLog, capture_snapshot
+from .guard import GuardEvent, RequestGuard
 from .journey import Journey
 from .launch import new_context
+from .redact import redact_url
+from .walls import Wall, detect_wall
 
 ACTION_TIMEOUT_MS = 30_000
 STEP_TIMEOUT_S = 60
@@ -32,6 +35,7 @@ class Target:
     base_url: str               # e.g. http://patternlab:8000 (no trailing slash)
     allowed_hosts: frozenset[str]
     kind: Literal["patternlab", "own_site", "third_party_public"] = "patternlab"
+    capture_patterns: tuple[str, ...] = ()   # regexes of paths whose JSON bodies are kept
 
 
 @dataclass
@@ -52,10 +56,19 @@ class DeviceResult:
     steps: list[StepRecord] = field(default_factory=list)
     guard_events: list[GuardEvent] = field(default_factory=list)
     failure_reason: str = ""
+    network: list[object] = field(default_factory=list)
+    artefacts: list[dict[str, object]] = field(default_factory=list)
+    trace_written: bool = False
 
 
 class GuardStop(Exception):
     pass
+
+
+class WallStop(Exception):
+    def __init__(self, wall: Wall) -> None:
+        super().__init__(wall)
+        self.wall = wall
 
 
 def _path(url: str) -> str:
@@ -63,22 +76,36 @@ def _path(url: str) -> str:
 
 
 class DeviceRun:
-    def __init__(self, browser: Browser, journey: Journey, target: Target, device: str) -> None:
-        self.journey, self.target, self.device = journey, target, device
+    def __init__(self, browser: Browser, journey: Journey, target: Target, device: str,
+                 store: ArtefactStore | None = None, trace: bool = False) -> None:
+        self.journey, self.target, self.device, self.store = journey, target, device, store
+        # Traces hold full network and DOM detail: PatternLab only (architecture §11).
+        self.trace = trace and target.kind == "patternlab" and store is not None
         self.context = new_context(browser, device)
+        if self.trace:
+            self.context.tracing.start(screenshots=False, snapshots=True)
+        self.netlog = NetworkLog(tuple(re.compile(p) for p in target.capture_patterns))
         self.context.set_default_timeout(ACTION_TIMEOUT_MS)
         self.guard = RequestGuard(target.allowed_hosts)
         self.guard.install(self.context)
         self.page: Page = self.context.new_page()
         self.guard.watch_page(self.page)
+        self.page.on("response", self.netlog.on_response)
         self.result = DeviceResult(device=device)
+        self._next_wall_check = 0.0
         self.deadline = time.monotonic() + DEVICE_TIMEOUT_S
 
-    def _check(self) -> None:
+    def _check(self, walls: bool = False) -> None:
         if self.guard.aborted is not None:
             raise GuardStop()
         if time.monotonic() > self.deadline:
             raise TimeoutError("device run exceeded 5 minutes")
+        if walls or time.monotonic() >= self._next_wall_check:
+            self._next_wall_check = time.monotonic() + 1.0
+            if self.page.url.startswith("http"):
+                wall = detect_wall(self.page, _path(self.page.url))
+                if wall is not None:
+                    raise WallStop(wall)
 
     def _wait_until(self, done: Callable[[], bool], what: str,
                     timeout_s: float = ACTION_TIMEOUT_MS / 1000) -> None:
@@ -100,9 +127,6 @@ class DeviceRun:
         loc = self._locator(role, name)
         return lambda: bool(loc.count() > 0 and loc.first.is_visible())
 
-    def _snapshot(self) -> dict[str, object]:
-        return {"title": self.page.title(),
-                "aria": self.page.locator("body").aria_snapshot()}
 
     def run(self) -> DeviceResult:
         stage: str | None = None
@@ -143,11 +167,11 @@ class DeviceRun:
                     pass  # timer probes arrive with the urgency detector (Phase 5)
                 if time.monotonic() > step_end:
                     raise TimeoutError(f"step {idx + 1} exceeded {STEP_TIMEOUT_S} s")
-                self._check()
+                self._check(walls=True)
                 stage = step.stage or stage
                 rec = StepRecord(idx, step.op, stage, redact_url(self.page.url), time.time())
                 if step.op == "snapshot":
-                    rec.snapshot = self._snapshot()
+                    rec.snapshot = capture_snapshot(self.page, self.store, idx)
                     self._check()
                 self.result.steps.append(rec)
             self.result.boundary_reached = stage == self.journey.boundary
@@ -156,6 +180,10 @@ class DeviceRun:
             self.result.status = "partial"
             ev = self.guard.aborted
             self.result.failure_reason = f"guard: {ev.kind}" if ev else "guard"
+        except WallStop as w:
+            # Automated mode never signs in or attempts a CAPTCHA: stop here.
+            self.result.status = "partial"
+            self.result.failure_reason = w.wall
         except (TimeoutError, PlaywrightError) as e:
             if self.guard.aborted is not None:
                 self.result.status = "partial"
@@ -167,6 +195,17 @@ class DeviceRun:
             # L1: nothing runs after the boundary snapshot; the context is discarded
             # (no cookies or storage state are ever exported).
             self.result.guard_events = list(self.guard.events)
+            self.result.network = list(self.netlog.records)
+            try:
+                if self.trace and self.store is not None:
+                    path = self.store.root / self.store.rel / "trace.zip"
+                    self.context.tracing.stop(path=str(path))
+                    self.store.write("trace", "trace.zip", path.read_bytes(), contains_trace=True)
+                    self.result.trace_written = True
+            except PlaywrightError:
+                pass
+            if self.store is not None:
+                self.result.artefacts = self.store.manifest()
             try:
                 self.context.close()
             except PlaywrightError:
@@ -174,5 +213,6 @@ class DeviceRun:
         return self.result
 
 
-def run_device(browser: Browser, journey: Journey, target: Target, device: str) -> DeviceResult:
-    return DeviceRun(browser, journey, target, device).run()
+def run_device(browser: Browser, journey: Journey, target: Target, device: str,
+               store: ArtefactStore | None = None, trace: bool = False) -> DeviceResult:
+    return DeviceRun(browser, journey, target, device, store, trace).run()

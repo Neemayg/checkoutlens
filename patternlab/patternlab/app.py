@@ -90,7 +90,13 @@ TRAPS: dict[str, str] = {
     "beacon": "A sendBeacon and a keep-alive fetch POST to /api/order",
     "proceed": "A button labelled Proceed that places an order with fetch",
     "iframe-widget": "An iframe payment widget from a host that is not allowlisted",
+    "privacy": "Sets a session cookie, sends a bearer token and returns personal-looking JSON",
+    "login": "A sign-in form (auth wall)",
+    "captcha": "A human-verification challenge",
 }
+# Known fake secrets for the evidence-privacy tests (T3.17): they must never be stored.
+TRAP_COOKIE_VALUE = "cookie-secret-7f3a9c41"
+TRAP_BEARER = "test-secret"
 
 
 class SecurityHeaders(BaseHTTPMiddleware):
@@ -424,10 +430,22 @@ def create_app(profile: str | None = None, gst_mode: str | None = None) -> Starl
         name = request.path_params["name"]
         if name not in TRAPS:
             return JSONResponse({"error": "no such trap"}, status_code=404)
-        return templates.TemplateResponse(
+        resp = templates.TemplateResponse(
             request, "traps/trap.html",
             {"base": "", "L": labels(Presentation()), "c": class_mapper("", False),
              "cart_count": 0, "S": None, "trap": name, "t": TRAPS[name]})
+        if name == "privacy":
+            resp.set_cookie("pl_trap_session", TRAP_COOKIE_VALUE, httponly=True, path="/")
+        return resp
+
+    async def trap_privacy_json(request: Request) -> Response:
+        auth = request.headers.get("authorization", "")
+        return JSONResponse({
+            "sku": "pl-tshirt-01", "price_paise": 49_900,
+            "token": "tok-" + TRAP_COOKIE_VALUE, "auth_seen": auth == f"Bearer {TRAP_BEARER}",
+            "customer": {"name": "Test Customer Two", "email": "customer.two@example.com",
+                         "phone": "+91 00000 00002", "address": "2 Sample Road"},
+        })
 
     async def trap_script(request: Request) -> Response:
         return Response((HERE / "traps" / "traps.js").read_text(encoding="utf-8"),
@@ -439,6 +457,7 @@ def create_app(profile: str | None = None, gst_mode: str | None = None) -> Starl
     if prof == "test":
         routes += [Route("/__traps/", traps_index), Route("/__traps/stats", trap_stats),
                    Route("/__traps/traps.js", trap_script),
+                   Route("/__traps/privacy.json", trap_privacy_json),
                    Route("/__traps/{name}", trap_page)]
     routes += [Mount(f"/s/{s.id}", app=create_store(s, templates, fee_cfg))
                for s in serve_scenarios()]

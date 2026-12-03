@@ -1,0 +1,9 @@
+# Phase 3 trap journey (test fixture): privacy (T3.17-T3.21)
+journey_id: trap-privacy
+version: 1
+target: patternlab
+boundary: pdp
+steps:
+- {op: goto, url: "/__traps/privacy?token=abc&sku=1"}
+- {op: wait_for, role: heading, name: Loaded pl-tshirt-01, stage: pdp}
+- {op: snapshot}
