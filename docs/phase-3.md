@@ -62,8 +62,10 @@ Totals: **485 pytest tests** (9 worker tests need Postgres and run in CI) and **
 - The worker's database code was smoke-tested locally against a real Postgres 16 through a throwaway, uncommitted stand-in for `psycopg` (package installs are off in this workspace). The real `psycopg` path is proven only in CI.
 
 ## Open items (honest)
-- **One unexplained CI failure.** Run #13 failed in `pytest`; the same code passed on reruns (#14–#18) and locally, and the failing test could not be identified (no log access then). Annotations will name it if it recurs. Treat as a possible flaky test until seen again.
-- **Smokescreen was verified only in Docker** (CI), never on your Mac. `scripts/g3_docker_tests.sh` runs the same stack locally.
+- **OPEN: unexplained CI failure (run #13).** It failed in `pytest`; the same code passed on reruns (#14–#19) and locally, but passing reruns don't explain why it failed. The failing test was not identified (no log access then). This stays open until the cause is found. Annotations will name the test if it recurs.
+- **OPEN (verification, not blocking): Smokescreen has not been run on your Mac.** It was verified only in Docker on CI. `scripts/g3_docker_tests.sh` runs the same stack locally.
+- **Database testing caveat.** The local `psycopg` stand-in was a minimal throwaway shim, **not equivalent** to the real dependency (different parameter binding, transaction and type behaviour). Only the CI runs with real `psycopg` 3.3.8 count as evidence for the worker's database code.
+- **Constraints carried forward unchanged:** evidence-capture privacy rules (no cookies, headers, credentials or storage state; redaction r1; masked screenshots; traces only for PatternLab); deployment and third-party targets disabled.
 - The probe's browser test can't tell *which* layer refused some sub-resources (Chromium's own private-network rules may block a few before the proxy). The pass condition is that nothing was reached, confirmed by the canary log; the IP check itself is proven by the direct proxy requests.
 - Seccomp: containers use Docker's default seccomp profile; no custom profile yet.
 - Unchanged: the official Gazette PDF is still pending; third-party targets remain disabled by a database constraint until you approve enabling one; nothing is deployed.
