@@ -23,6 +23,7 @@ fail() {
 }
 cleanup() { $C down -v --remove-orphans >/dev/null 2>&1 || true; }
 trap cleanup EXIT
+trap 'note "unexpected exit at line $LINENO: $BASH_COMMAND"' ERR
 
 echo "== compose config validates =="
 $C config --quiet && echo "PASS compose config"
@@ -37,7 +38,8 @@ $C exec -T worker python3 /repo/scripts/seed_patternlab_target.py http://pattern
 echo "== API basics =="
 [ "$(curl -s -o /dev/null -w '%{http_code}' $API/healthz)" = 200 ] || fail "healthz"
 [ "$(curl -s -o /dev/null -w '%{http_code}' $API/v1/audits)" = 401 ] || fail "no-token request was not refused"
-curl -s -D - -o /dev/null $API/ui/ | grep -qi '^content-security-policy:' || fail "dashboard CSP header"
+HDRS=$(curl -s -D - -o /dev/null $API/ui/ || true)
+printf '%s' "$HDRS" | grep -qi '^content-security-policy:' || fail "dashboard CSP header (got: $(printf '%s' "$HDRS" | head -3))"
 echo "PASS healthz, token required, dashboard served with its CSP"
 
 echo "== a URL in an audit request is refused =="
