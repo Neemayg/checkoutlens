@@ -4,7 +4,10 @@
 FROM mcr.microsoft.com/playwright/python:v1.64.1-noble@sha256:330d401ae23c905896a0c26c66c36fc971b621519e7b11b435a8328d7bf6e031
 WORKDIR /app
 COPY api/requirements.txt /app/requirements.txt
+# The scenario list imports PatternLab's scenario definitions, which need its own packages.
+COPY patternlab/requirements.txt /app/patternlab-requirements.txt
 RUN pip install --no-cache-dir --break-system-packages -r /app/requirements.txt \
+      -r /app/patternlab-requirements.txt PyYAML==6.0.3 pillow==13.0.0 \
  && mkdir -p /artefacts && chown pwuser:pwuser /artefacts
 COPY api /app/api
 COPY worker /app/worker

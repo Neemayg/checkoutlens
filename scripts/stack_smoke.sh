@@ -50,9 +50,11 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" -H 'Content-Type: appli
 echo "PASS unknown field (url) refused"
 
 echo "== queue one audit =="
-SC=$(curl -s -H "$AUTH" $API/v1/patternlab/scenarios | python3 -c '
+code=$(curl -s -o /tmp/scenarios.json -w '%{http_code}' -H "$AUTH" $API/v1/patternlab/scenarios || true)
+[ "$code" = 200 ] || fail "scenario list returned HTTP $code: $(head -c 300 /tmp/scenarios.json)"
+SC=$(python3 -c '
 import json, sys
-for s in json.load(sys.stdin)["scenarios"]:
+for s in json.load(open("/tmp/scenarios.json"))["scenarios"]:
     if s["patterns"].get("drip_pricing") == "on" and s["family"] == "base":
         print(s["id"]); break')
 [ -n "$SC" ] || fail "no drip scenario listed"
