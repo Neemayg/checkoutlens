@@ -101,6 +101,8 @@ def locate(finding: dict[str, Any], steps: list[dict[str, Any]]) -> list[Located
             elif "item" in ev:
                 hit = _amount_row(dom, None, ev.get("amount_paise"), contains=str(ev["item"]))
                 what = "item_line"
+            elif "price" in ev:
+                hit, what = _amount_row(dom, None, ev.get("amount_paise")), "price"
             elif "control" in ev:
                 what = "control"
                 hit = next((c for c in dom.get("controls", [])

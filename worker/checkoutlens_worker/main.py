@@ -74,13 +74,22 @@ def _spec(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job) -> dict[st
     if journey_id == SCENARIO_JOURNEY_ID and scenario_id:
         # A dashboard-started PatternLab run: the journey is built for the run's
         # scenario. Only dev scenarios resolve; held-out ids raise LookupError.
-        from checkoutlens_worker.patternlab_journeys import dev_scenario, journey_for
-        journey = journey_for(dev_scenario(scenario_id))
+        from checkoutlens_worker.patternlab_journeys import (
+            cancellation_journey_for,
+            dev_scenario,
+            journey_for,
+        )
+        scen = dev_scenario(scenario_id)
+        journey = journey_for(scen)
+        cj = cancellation_journey_for(scen)
+        account_journey = cj.model_dump(mode="json") if cj else None
     else:
         journey = load_journey(cfg.journeys_dir / f"{journey_id}.yaml")
+        account_journey = None
     base_url = tgt[1].rstrip("/") + (f"/s/{scenario_id}" if scenario_id else "")
     return {"run_id": str(job.run_id), "attempt": job.attempt, "devices": list(devices),
-            "journey": journey.model_dump(mode="json"), "profile": cfg.profile,
+            "journey": journey.model_dump(mode="json"), "account_journey": account_journey,
+            "profile": cfg.profile,
             "artefact_root": str(cfg.artefact_root), "proxy_server": cfg.proxy_server,
             "trace": False,
             "target": {"kind": tgt[0], "base_url": base_url, "allowed_hosts": list(tgt[2]),

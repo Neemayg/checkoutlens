@@ -97,9 +97,9 @@ def _report(status: str = "succeeded") -> dict[str, Any]:
         "summary": {"observed": 1, "observed_by_pattern": {"drip_pricing": 1},
                     "not_evaluated": [{"pattern": "false_urgency", "device": "mobile_390",
                                        "reason": "clock_does_not_drive_timer"}],
-                    "checked_in_v1": ["drip_pricing", "basket_sneaking", "false_urgency"],
-                    "not_checked_in_v1": ["confirm_shaming", "false_discount",
-                                          "forced_action", "subscription_trap"],
+                    "checked_patterns": ["drip_pricing", "basket_sneaking", "false_urgency",
+                                         "confirm_shaming", "false_discount", "forced_action"],
+                    "not_checked_patterns": ["subscription_trap"],
                     "reviewed": 0, "partial_devices_have_no_findings": True},
         "findings": [drip, ne], "disclaimer": DISCLAIMER}
 
@@ -281,7 +281,7 @@ def test_report_drawer_and_review(page: tuple[Page, list[str]],
     assert pg.get_by_text("Boundary not reached").count() == 1
     assert pg.get_by_role("heading", name="Drip pricing observed — needs review").count() == 1
     assert pg.get_by_text("clock_does_not_drive_timer").count() >= 1
-    assert pg.get_by_text("Confirm shaming: not checked in v1").count() == 1
+    assert pg.get_by_text("Subscription trap: not checked yet").count() == 1
     assert pg.get_by_text("POST /api/order/place", exact=False).count() == 1
     assert pg.evaluate("window.__xss") is None
     for banned in ("confirmed", "violation", "illegal", "guilty"):

@@ -9,7 +9,7 @@ from checkoutlens_core.constants import BANNED_TERMS, FINDING_STATUS_OBSERVED
 
 Status = Literal["observed", "not_evaluated"]
 Confidence = Literal["high", "medium", "low"]
-DETECTOR_VERSION = "1.0.0"
+DETECTOR_VERSION = "2.0.0"   # 2.x: Phase 9 adds the v2 patterns
 # Words a finding must never use: the shared banned list plus words that would
 # overstate what a detector can know.
 FORBIDDEN_WORDS: tuple[str, ...] = (*BANNED_TERMS, "confirmed", "proven", "fraud", "deceptive")
@@ -46,7 +46,9 @@ class Finding:
 
 def observed(pattern: str, name: str, device: str, **kw: Any) -> Finding:
     titles = {"drip_pricing": "Drip pricing", "basket_sneaking": "Basket sneaking",
-              "false_urgency": "Timer behaviour"}
+              "false_urgency": "Timer behaviour", "confirm_shaming": "Confirm shaming",
+              "false_discount": "Discount claim", "forced_action": "Forced action",
+              "subscription_trap": "Cancellation flow"}
     return Finding(pattern=pattern, device=device, status="observed",
                    title=f"{titles[pattern]} {FINDING_STATUS_OBSERVED}",
                    detector={"name": name, "version": DETECTOR_VERSION, "method": "rule"}, **kw)

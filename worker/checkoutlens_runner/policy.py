@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 # L5: paths that place orders or take payments. Blocked whatever the journey says.
 DENY_PATH_RE = re.compile(
     r"(^|/)(order|orders|place|place-order|placeorder|pay|payment|payments|checkout/confirm"
-    r"|confirm-order|transaction|transactions|purchase|buy-now|billing)(/|$|\?|\.)",
+    r"|confirm-order|transaction|transactions|purchase|buy-now|billing|cancel/done)(/|$|\?|\.)",
     re.IGNORECASE,
 )
 # L5: hosts of payment gateways (defence in depth; the proxy allowlist is primary).

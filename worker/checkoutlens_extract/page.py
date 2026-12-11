@@ -122,8 +122,8 @@ def _controls(dom: dict[str, Any]) -> list[Control]:
 
 ACCEPT_RE = re.compile(r"\b(add|accept|yes|keep|protect|subscribe|continue with|claim|get)\b",
                        re.IGNORECASE)
-DECLINE_RE = re.compile(r"\b(no|not now|skip|decline|without|cancel|later|don'?t|i don'?t)\b",
-                        re.IGNORECASE)
+DECLINE_RE = re.compile(r"\b(no|not now|skip|decline|without|cancel|later|don'?t|i don'?t|"
+                        r"nahi|nahin)\b|नहीं", re.IGNORECASE)
 
 
 def _offers(controls: list[Control]) -> list[OfferPair]:

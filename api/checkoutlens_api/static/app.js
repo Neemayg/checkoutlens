@@ -12,7 +12,7 @@ const STAGE_NAMES = {
 const PATTERN_NAMES = {
   drip_pricing: "Drip pricing", basket_sneaking: "Basket sneaking",
   false_urgency: "Timer behaviour", confirm_shaming: "Confirm shaming",
-  false_discount: "False discount", forced_action: "Forced action",
+  false_discount: "Discount claim", forced_action: "Forced action",
   subscription_trap: "Subscription trap",
 };
 const DECISIONS = [
@@ -311,11 +311,11 @@ async function renderAudit(id) {
   const notEval = r.findings.filter((f) => f.status !== "observed");
   const active = r.status === "queued" || r.status === "running";
   const patterns = h("div", { class: "patterns" },
-    r.summary.checked_in_v1.map((p) => {
+    r.summary.checked_patterns.map((p) => {
       const n = r.summary.observed_by_pattern[p] || 0;
       return h("span", { class: `tag ${n ? "tag-observed" : "tag-plain"}` }, `${patternName(p)}: ${n ? `${n} observed` : "none observed"}`);
     }),
-    r.summary.not_checked_in_v1.map((p) => h("span", { class: "tag tag-ne" }, `${patternName(p)}: not checked in v1`)));
+    r.summary.not_checked_patterns.map((p) => h("span", { class: "tag tag-ne" }, `${patternName(p)}: not checked yet`)));
   show(
     h("p", {}, h("a", { href: "#/" }, "All audits")),
     h("h1", {}, r.scenario ? `Audit of scenario ${r.scenario.id}` : `Audit ${r.audit_id}`),

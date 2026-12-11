@@ -16,9 +16,12 @@ from checkoutlens_core.constants import BANNED_TERMS, DISCLAIMER
 from checkoutlens_detect.findings import FORBIDDEN_WORDS
 from checkoutlens_extract.timeline import STAGE_ORDER
 
-REPORT_VERSION = "1.0.0"
-CHECKED_IN_V1 = ("drip_pricing", "basket_sneaking", "false_urgency")
-NOT_CHECKED_IN_V1 = ("confirm_shaming", "false_discount", "forced_action", "subscription_trap")
+REPORT_VERSION = "1.1.0"
+# Patterns every audit checks. The subscription check needs a cancellation journey (so far
+# PatternLab only); an audit without one reports it as not checked.
+CHECKED_PATTERNS = ("drip_pricing", "basket_sneaking", "false_urgency", "confirm_shaming",
+                    "false_discount", "forced_action")
+SUBSCRIPTION = "subscription_trap"
 # Fields of a stored finding the report shows (the raw signal stays for reviewers).
 FINDING_FIELDS = ("pattern", "device", "status", "title", "confidence", "confidence_basis",
                   "rubric_version", "stage", "signal_ids", "limitations", "explanation",
@@ -88,6 +91,7 @@ def assemble(data: dict[str, Any]) -> dict[str, Any]:
     # The stages this journey captures on any device; a device without one shows it
     # as missing.
     seen = {s["stage"] for s in data["steps"] if s["op"] == "snapshot" and s["stage"]}
+    account_seen = "account" in seen
     stages = sorted(seen, key=lambda st: (STAGE_ORDER.index(st) if st in STAGE_ORDER else 99, st))
     for dr in data["device_runs"]:
         captured = {s["stage"] for s in data["steps"]
@@ -158,8 +162,8 @@ def assemble(data: dict[str, Any]) -> dict[str, Any]:
             "not_evaluated": [{"pattern": f["pattern"], "device": f["device"],
                                "reason": f["reason"]}
                               for f in findings if f["status"] == "not_evaluated"],
-            "checked_in_v1": list(CHECKED_IN_V1),
-            "not_checked_in_v1": list(NOT_CHECKED_IN_V1),
+            "checked_patterns": list(CHECKED_PATTERNS) + ([SUBSCRIPTION] if account_seen else []),
+            "not_checked_patterns": [] if account_seen else [SUBSCRIPTION],
             "reviewed": sum(1 for f in observed if f["review_status"] != "not_reviewed"),
             "partial_devices_have_no_findings": any(
                 c["status"] != "succeeded" for c in coverage.values()),

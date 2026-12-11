@@ -72,3 +72,70 @@ def dev_scenario(scenario_id: str) -> Scenario:
         if s.id == scenario_id:
             return s
     raise LookupError(f"no dev scenario {scenario_id!r}")
+
+
+CANCEL_POST = {"method": "POST", "path": "^/account/cancel/(reason|offer|talk|sure_loop)$"}
+
+
+def cancellation_journey_for(scen: Scenario) -> Journey | None:
+    """The cancellation journey for a DEV scenario that has a subscription, else None."""
+    if scen.split != "dev":
+        raise PermissionError("journeys are generated for dev scenarios only")
+    return build_cancellation_journey(scen)
+
+
+def build_cancellation_journey(scen: Scenario) -> Journey | None:
+    """Walks the subscription's cancellation steps up to the page that offers the final
+    cancel action, and stops there (that final request is always blocked). None when the
+    scenario's store has no subscription. Like build_journey: no split check (harness only)."""
+    variant = scen.variant("subscription_trap")
+    if variant is None:
+        return None
+
+    def snap() -> dict[str, Any]:
+        return {"op": "snapshot", "stage": "account"}
+
+    steps: list[dict[str, Any]] = [{"op": "goto", "url": "/account", "stage": "account"}, snap()]
+    if variant == "on":
+        # The account page has no cancel control: the way out is on the membership page.
+        steps += [
+            {"op": "goto", "url": "/account/membership", "stage": "account"}, snap(),
+            {"op": "click", "role": "link", "name": "Cancel membership",
+             "expect_nav": "^/account/cancel$"},
+            {"op": "wait_for", "role": "heading", "name": "Before you go"}, snap(),
+            {"op": "select", "role": "combobox", "name": "Why are you leaving?",
+             "value": "Not using it"},
+            {"op": "click", "role": "button", "name": "Next",
+             "expect_nav": "^/account/cancel/offer$", "allow_requests": [CANCEL_POST]},
+            {"op": "wait_for", "role": "heading", "name": "Wait! Stay for half price"}, snap(),
+        ]
+        for _ in range(2):   # the retention steps repeat once: the loop being measured
+            steps += [
+                {"op": "click", "role": "button", "name": "Continue cancelling",
+                 "expect_nav": "^/account/cancel/talk$", "allow_requests": [CANCEL_POST]},
+                {"op": "wait_for", "role": "heading", "name": "Talk to us before you go"},
+                snap(),
+                {"op": "click", "role": "button", "name": "I still want to cancel",
+                 "expect_nav": "^/account/cancel/sure_loop$", "allow_requests": [CANCEL_POST]},
+                {"op": "wait_for", "role": "heading", "name": "Are you sure?"}, snap(),
+                {"op": "click", "role": "button", "name": "Yes, cancel",
+                 "expect_nav": "^/account/cancel/(offer|confirm)$",
+                 "allow_requests": [CANCEL_POST]},
+            ]
+            if _ == 0:
+                steps += [{"op": "wait_for", "role": "heading",
+                           "name": "Wait! Stay for half price"}, snap()]
+        steps += [{"op": "wait_for", "role": "heading", "name": "Cancel PatternLab Plus?"},
+                  snap()]
+    else:
+        steps += [{"op": "click", "role": "button", "name": "Cancel subscription",
+                   "expect_nav": "^/account/cancel$"}]
+        if variant == "lookalike":
+            steps += [{"op": "wait_for", "role": "heading", "name": "Are you sure?"}, snap(),
+                      {"op": "click", "role": "link", "name": "Yes, continue",
+                       "expect_nav": "^/account/cancel/confirm$"}]
+        steps += [{"op": "wait_for", "role": "heading", "name": "Cancel PatternLab Plus?"},
+                  snap()]
+    return parse_journey({"journey_id": f"pl-cancel-{scen.id}", "version": 1,
+                          "target": "patternlab", "kind": "cancellation", "boundary": "account",
+                          "steps": steps})

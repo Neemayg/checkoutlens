@@ -6,7 +6,16 @@ from typing import Any
 import pytest
 from playwright.sync_api import Browser
 
-from checkoutlens_eval.harness import Case, Result, evaluate, metrics, score, summarise, to_markdown
+from checkoutlens_eval.harness import (
+    PATTERNS,
+    Case,
+    Result,
+    evaluate,
+    metrics,
+    score,
+    summarise,
+    to_markdown,
+)
 
 
 def _f(status: str = "observed", confidence: str | None = "high") -> Any:
@@ -57,7 +66,7 @@ def test_metrics_with_no_positives_are_undefined_not_zero() -> None:
 def test_summary_has_no_combined_score_and_lists_errors() -> None:
     res = Result("dev", [_case("present", "none", "FN"), _case("absent", "none", "TN")])
     s = summarise(res)
-    assert set(s["per_pattern"]) == {"drip_pricing", "basket_sneaking", "false_urgency"}
+    assert set(s["per_pattern"]) == set(PATTERNS)
     assert not any(k in s for k in ("accuracy", "overall", "score", "f1"))
     assert len(s["errors"]) == 1 and s["errors"][0]["outcome"] == "FN"
     md = to_markdown(s)
@@ -68,7 +77,7 @@ def test_small_dev_run_end_to_end(browser: Browser, patternlab_url: str) -> None
     """Three dev scenarios through the real runner and detectors."""
     res = evaluate("dev", limit=3, browser=browser, base=patternlab_url)
     assert res.runs.get("succeeded") == 6
-    assert len(res.cases) == 3 * 2 * 3
+    assert len(res.cases) == 3 * 2 * len(PATTERNS)
     assert {c.outcome for c in res.cases} <= {"TP", "FP", "FN", "TN", "ne_correct",
                                              "ne_unsupported", "ne_missed", "uncertain_ok",
                                              "uncertain_other"}

@@ -9,6 +9,12 @@ A journey is a reviewed YAML file. Safety rules enforced here (layers L1, L2):
 - a request a step may send (`allow_requests`) needs an anchored path pattern and
   may never target an order or payment path;
 - typed values come from the synthetic test-data list (or are small quantities).
+
+A `cancellation` journey (Phase 9, subscription symmetry; PatternLab only) walks a
+subscription's cancellation steps up to, and never past, the page that offers the final
+cancel action. Its rules: every staged step is `account`; the journey ends with a
+snapshot of that final page; and the final request (`.../cancel/done`) is on the
+always-blocked path list (policy.DENY_PATH_RE), so no cancellation can ever be completed.
 """
 
 import re
@@ -22,8 +28,9 @@ from checkoutlens_core.synthetic import is_synthetic
 
 from .policy import DENY_PATH_RE
 
-Stage = Literal["pdp", "cart", "checkout_address", "checkout_summary"]
-STAGE_ORDER: dict[str, int] = {"pdp": 0, "cart": 1, "checkout_address": 2, "checkout_summary": 3}
+Stage = Literal["pdp", "cart", "checkout_address", "checkout_summary", "account"]
+STAGE_ORDER: dict[str, int] = {"pdp": 0, "cart": 1, "checkout_address": 2, "checkout_summary": 3,
+                               "account": 4}
 ClickRole = Literal["button", "link", "checkbox", "radio", "tab", "menuitem", "option"]
 QUANTITY_RE = re.compile(r"^[1-9][0-9]?$")
 
@@ -148,12 +155,17 @@ class Journey(Strict):
     journey_id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{2,63}$")
     version: int = Field(ge=1)
     target: str
+    kind: Literal["checkout", "cancellation"] = "checkout"
     boundary: Stage
     intended_items: list[IntendedItem] = []
     steps: list[Step] = Field(min_length=1)
 
     @model_validator(mode="after")
     def _boundary_rules(self) -> "Journey":
+        if self.kind == "cancellation":
+            return self._cancellation_rules()
+        if self.boundary == "account":
+            raise ValueError("the account stage is only for cancellation journeys")
         last = -1
         reached_at: int | None = None
         for i, step in enumerate(self.steps):
@@ -176,6 +188,21 @@ class Journey(Strict):
             raise ValueError(f"no step reaches the boundary {self.boundary!r}")
         if self.steps[-1].op != "snapshot":
             raise ValueError("the journey must end with a snapshot of the boundary stage")
+        return self
+
+    def _cancellation_rules(self) -> "Journey":
+        if self.boundary != "account":
+            raise ValueError("a cancellation journey's boundary is the account stage")
+        if self.intended_items:
+            raise ValueError("a cancellation journey has no intended items")
+        for i, step in enumerate(self.steps):
+            if step.stage not in (None, "account"):
+                raise ValueError(f"step {i + 1}: a cancellation journey stays in the account "
+                                 f"stage, not {step.stage!r}")
+        last = self.steps[-1]
+        if last.op != "snapshot" or last.stage != "account":
+            raise ValueError("a cancellation journey must end with a snapshot of the final "
+                             "cancellation page (stage account)")
         return self
 
 

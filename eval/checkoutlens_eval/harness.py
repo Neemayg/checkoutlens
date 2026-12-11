@@ -29,6 +29,8 @@ import json
 import socket
 import threading
 import time
+import urllib.error
+import urllib.request
 from collections import Counter, defaultdict
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -42,13 +44,19 @@ from checkoutlens_detect.findings import DETECTOR_VERSION, Finding
 from checkoutlens_detect.run import detect_device
 from checkoutlens_runner.launch import launch_browser
 from checkoutlens_runner.runner import Target, run_device
-from checkoutlens_worker.patternlab_journeys import build_journey
+from checkoutlens_worker.patternlab_journeys import (
+    PDP_SKUS,
+    build_cancellation_journey,
+    build_journey,
+)
 from patternlab.app import create_app
 from patternlab.scenarios import Scenario, load_manifest, load_scenarios
 
-PATTERNS = ("drip_pricing", "basket_sneaking", "false_urgency")
+PATTERNS = ("drip_pricing", "basket_sneaking", "false_urgency",          # v1
+            "confirm_shaming", "false_discount", "forced_action",        # v2 (Phase 9)
+            "subscription_trap")
 DEVICES = ("desktop_1366", "mobile_390")
-HARNESS_VERSION = "1.0.0"
+HARNESS_VERSION = "1.2.0"   # 1.1: v2 patterns, price history; 1.2: cancellation journey
 
 
 @dataclass
@@ -158,6 +166,18 @@ def patternlab_server() -> Iterator[str]:
         t.join(timeout=5)
 
 
+def patternlab_history(base: str, scen: Scenario, sku: str) -> dict[str, Any] | None:
+    """PatternLab's simulated 30-day price history: its stand-in for "our own
+    permitted observations" (research A5). None when the scenario has none."""
+    try:
+        with urllib.request.urlopen(f"{base}/s/{scen.id}/__history/{sku}.json",  # noqa: S310
+                                    timeout=10) as r:
+            data: dict[str, Any] = json.load(r)
+            return data
+    except urllib.error.HTTPError:
+        return None
+
+
 def scenarios_for(split: str) -> list[Scenario]:
     if split == "dev":
         return load_scenarios()
@@ -185,6 +205,9 @@ def evaluate(split: str, limit: int | None = None, browser: Browser | None = Non
         expected: dict[str, str] = {e.pattern: e.expectation
                                     for e in load_manifest(scen).expected}
         journey = build_journey(scen)
+        cancel_journey = build_cancellation_journey(scen)
+        histories = {sku: h for sku in PDP_SKUS
+                     if (h := patternlab_history(base, scen, sku)) is not None}
         for dev in DEVICES:
             r = run_device(browser, journey,
                            Target(base_url=f"{base}/s/{scen.id}",
@@ -193,7 +216,16 @@ def evaluate(split: str, limit: int | None = None, browser: Browser | None = Non
             ok = r.status == "succeeded"
             steps = [{"idx": s.idx, "op": s.op, "stage": s.stage, "url": s.url,
                       "snapshot": s.snapshot} for s in r.steps]
-            got = {f.pattern: f for f in detect_device(journey, dev, steps)} if ok else {}
+            if ok and cancel_journey is not None:
+                ar = run_device(browser, cancel_journey,
+                                Target(base_url=f"{base}/s/{scen.id}",
+                                       allowed_hosts=frozenset({host})), dev)
+                runs["cancellation_" + ar.status] += 1
+                if ar.status == "succeeded":
+                    steps += [{"idx": 1000 + s.idx, "op": s.op, "stage": s.stage, "url": s.url,
+                               "snapshot": s.snapshot} for s in ar.steps]
+            got = ({f.pattern: f for f in detect_device(journey, dev, steps, histories)}
+                   if ok else {})
             for pat in PATTERNS:
                 f = got.get(pat)
                 g, outcome = score(expected[pat], f, ok)

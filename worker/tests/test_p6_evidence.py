@@ -180,8 +180,7 @@ def test_report_has_disclaimer_guard_panel_and_v1_scope() -> None:
     assert r["disclaimer"] == DISCLAIMER
     assert r["guard_events"]["count"] == 1
     assert r["guard_events"]["by_kind"] == {"blocked_request": 1}
-    assert r["summary"]["not_checked_in_v1"] == ["confirm_shaming", "false_discount",
-                                                 "forced_action", "subscription_trap"]
+    assert r["summary"]["not_checked_patterns"] == ["subscription_trap"]
     assert r["coverage"]["d"]["stages"] == {"pdp": "captured"}
     assert rpt.problems(r) == []
 

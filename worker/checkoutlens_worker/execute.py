@@ -26,6 +26,7 @@ from checkoutlens_runner.capture import ArtefactStore
 from checkoutlens_runner.journey import parse_journey
 from checkoutlens_runner.launch import launch_browser
 from checkoutlens_runner.runner import Target, run_device
+from checkoutlens_worker.history import patternlab_histories
 
 EXIT_OK, EXIT_INFRA, EXIT_DENIED = 0, 3, 4
 CRASH_MARKERS = ("Target crashed", "has been closed", "TargetClosedError", "Browser closed")
@@ -36,6 +37,17 @@ def _watch_parent(ppid: int) -> None:
         if os.getppid() != ppid:
             os._exit(EXIT_INFRA)  # the worker died: never keep running unsupervised
         time.sleep(0.5)
+
+
+ACCOUNT_IDX_OFFSET = 1000   # account-run steps are numbered after the checkout run's
+
+
+class PrefixedStore(ArtefactStore):
+    """The cancellation run's artefacts share the device folder with the checkout run's,
+    so their names get a prefix (the step numbers would otherwise collide)."""
+
+    def write(self, kind: str, name: str, data: bytes, contains_trace: bool = False) -> Any:
+        return super().write(kind, "acct-" + name, data, contains_trace)
 
 
 def _status(devices: list[dict[str, Any]]) -> tuple[str, str]:
@@ -75,6 +87,10 @@ def main(argv: list[str] | None = None) -> int:
     journey = parse_journey(spec["journey"])
     root = Path(spec["artefact_root"])
     devices: list[dict[str, Any]] = []
+    account_journey = parse_journey(spec["account_journey"]) if spec.get("account_journey") \
+        else None
+    histories = patternlab_histories(target.base_url, [i.sku for i in journey.intended_items],
+                                     t["kind"])
     try:
         with sync_playwright() as p:
             browser = launch_browser(p, spec.get("proxy_server") or None)
@@ -86,18 +102,36 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"browser crash on {device}: {r.failure_reason}", file=sys.stderr)
                     return EXIT_INFRA
                 dev = json.loads(json.dumps(asdict(r), default=str))
+                account_arts: list[dict[str, Any]] = []
+                if r.status == "succeeded" and account_journey is not None \
+                        and t["kind"] == "patternlab":
+                    # Subscription symmetry (PatternLab only): a second, fresh session walks
+                    # the cancellation steps and stops before the final cancel action.
+                    astore = PrefixedStore(root, spec["run_id"], spec["attempt"], device)
+                    ar = run_device(browser, account_journey, target, device, store=astore)
+                    adev = json.loads(json.dumps(asdict(ar), default=str))
+                    dev["account_run"] = {"status": ar.status,
+                                          "failure_reason": ar.failure_reason}
+                    for st in adev["steps"]:
+                        st["idx"] += ACCOUNT_IDX_OFFSET
+                        dev["steps"].append(st)
+                    for ev in adev["guard_events"]:
+                        ev["step_idx"] = (ev.get("step_idx") or 0) + ACCOUNT_IDX_OFFSET
+                        dev["guard_events"].append(ev)
+                    account_arts = astore.manifest()
                 # Detectors run only on complete device runs; a partial or failed
                 # run has no findings (its coverage is reported instead).
-                steps = [{"idx": st.idx, "op": st.op, "stage": st.stage, "url": st.url,
-                          "snapshot": st.snapshot} for st in r.steps]
-                found = ([f.to_dict() for f in detect_device(journey, device, steps)]
+                steps = [{"idx": st["idx"], "op": st["op"], "stage": st["stage"],
+                          "url": st["url"], "snapshot": st["snapshot"]} for st in dev["steps"]]
+                found = ([f.to_dict()
+                          for f in detect_device(journey, device, steps, histories, t["kind"])]
                          if r.status == "succeeded" else [])
                 # Evidence crops come from the stored (already masked) screenshots and
                 # are written as artefacts of this attempt, committed with everything
                 # else in the run's single transaction.
                 build_evidence(found, steps, store, device, t["kind"])
                 dev["findings"] = found
-                dev["artefacts"] = store.manifest()
+                dev["artefacts"] = store.manifest() + account_arts
                 devices.append(json.loads(json.dumps(dev, default=str)))
             browser.close()
     except PlaywrightError as e:

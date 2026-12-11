@@ -394,3 +394,41 @@ def test_p7_dashboard_scenario_runs_build_their_journey(
     status, reason, _ = _run(conn, bad)
     assert status == "failed" and reason is not None and "scenario not available" in reason
     assert _job(conn, bad)[1] == 1     # not retried
+
+
+def test_p9_worker_runs_the_cancellation_journey(
+        conn: psycopg.Connection[Any], target: str, tmp_path: Path) -> None:
+    """Phase 9: a dashboard-started run of a scenario with a subscription also walks the
+    cancellation steps in a second session. The steps are stored with the run, the
+    subscription finding has evidence, the report lists the pattern as checked, and the
+    final cancel request was never made."""
+    from pl_journeys import DEV_SCENARIOS
+
+    from checkoutlens_api import report as rpt
+    from checkoutlens_worker.scenario_ids import SCENARIO_JOURNEY_ID
+    scen = next(s for s in DEV_SCENARIOS if s.variant("subscription_trap") == "on")
+    run_id = queue.enqueue(conn, target_id="tgt_test", journey_id=SCENARIO_JOURNEY_ID,
+                           journey_version=1, devices=["desktop_1366"],
+                           idempotency_key=uuid.uuid4().hex, scenario_id=scen.id)
+    empty = tmp_path / "journeys"
+    empty.mkdir()
+    w = _worker(tmp_path / "art", empty)
+    try:
+        _wait(lambda: _job(conn, run_id)[0] == "done", timeout=150, what="job done")
+    finally:
+        _stop(w)
+    assert _run(conn, run_id)[0] == "succeeded"
+    fs = conn.execute("SELECT payload->>'status', payload->>'confidence' FROM findings "
+                      "WHERE run_id = %s AND pattern = 'subscription_trap'", (run_id,)).fetchall()
+    stages = {r[0] for r in conn.execute(
+        "SELECT stage FROM audit_steps WHERE run_id = %s AND op = 'snapshot'",
+        (run_id,)).fetchall()}
+    blocked = conn.execute("SELECT count(*) FROM guard_events WHERE run_id = %s",
+                           (run_id,)).fetchone()
+    conn.commit()
+    assert fs == [("observed", "high")], fs
+    assert "account" in stages and blocked == (0,)
+    r = rpt.assemble(rpt.load_run(conn, run_id))
+    assert "subscription_trap" in r["summary"]["checked_patterns"]
+    assert r["summary"]["not_checked_patterns"] == []
+    assert rpt.problems(r) == []
