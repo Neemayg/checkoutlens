@@ -10,7 +10,16 @@ export CL_ADMIN_TOKEN="${CL_ADMIN_TOKEN:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/ura
 C="docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack"
 API=http://127.0.0.1:8080
 AUTH="Authorization: Bearer $CL_ADMIN_TOKEN"
-fail() { echo "FAIL $*"; $C logs --tail 60 worker api 2>&1 | tail -90 || true; exit 1; }
+note() { echo "::error title=stack smoke::$(printf '%s' "$*" | tr '\n' ' ' | cut -c1-1400)"; }
+fail() {
+  echo "FAIL $*"
+  $C ps -a 2>&1 | tail -12 || true
+  $C logs --tail 40 worker api migrate proxy 2>&1 | tail -80 > /tmp/stack-logs.txt || true
+  tail -60 /tmp/stack-logs.txt
+  note "FAIL $*"
+  note "logs: $(tail -14 /tmp/stack-logs.txt)"
+  exit 1
+}
 cleanup() { $C down -v --remove-orphans >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
@@ -18,7 +27,7 @@ echo "== compose config validates =="
 $C config --quiet && echo "PASS compose config"
 
 echo "== build and start =="
-$C up -d --build --wait || fail "stack did not start"
+$C up -d --build --wait > /tmp/stack-up.log 2>&1 || { tail -30 /tmp/stack-up.log; note "up: $(tail -8 /tmp/stack-up.log)"; fail "stack did not start"; }
 
 echo "== register the PatternLab target =="
 $C exec -T worker python3 /repo/scripts/seed_patternlab_target.py http://patternlab:3000 \
