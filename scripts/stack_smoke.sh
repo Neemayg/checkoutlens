@@ -17,7 +17,8 @@ fail() {
   $C logs --tail 40 worker api migrate proxy 2>&1 | tail -80 > /tmp/stack-logs.txt || true
   tail -60 /tmp/stack-logs.txt
   note "FAIL $*"
-  note "logs: $(tail -14 /tmp/stack-logs.txt)"
+  note "worker: $($C logs --no-log-prefix --tail 25 worker 2>&1 | tail -25)"
+  note "api: $($C logs --no-log-prefix --tail 8 api 2>&1 | tail -8)"
   exit 1
 }
 cleanup() { $C down -v --remove-orphans >/dev/null 2>&1 || true; }
