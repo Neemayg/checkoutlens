@@ -1,0 +1,3 @@
+BEGIN;
+DROP TABLE eval_runs;
+COMMIT;

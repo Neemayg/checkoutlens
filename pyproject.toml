@@ -7,7 +7,7 @@ requires-python = ">=3.12"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-src = ["worker", "scripts", "tests", "patternlab", "api"]
+src = ["worker", "scripts", "tests", "patternlab", "api", "eval"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S"]
@@ -17,19 +17,20 @@ ignore = ["S603", "S607"]  # subprocess use in the hygiene script and tests is i
 "tests/**" = ["S101", "S105", "S106"]
 "patternlab/tests/**" = ["S101", "S105", "S106"]
 "worker/tests/**" = ["S101", "S105", "S106"]
+"eval/tests/**" = ["S101"]
 "api/tests/**" = ["S101", "S105", "S106", "F811"]  # fixtures shared from test_p6_api
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-mypy_path = "worker:patternlab:api"
+mypy_path = "worker:patternlab:api:eval"
 files = ["worker/checkoutlens_core", "worker/checkoutlens_runner", "worker/checkoutlens_worker",
          "worker/checkoutlens_extract", "worker/checkoutlens_detect", "worker/checkoutlens_evidence",
-         "api/checkoutlens_api", "scripts/check_repo_hygiene.py", "patternlab/patternlab"]
+         "api/checkoutlens_api", "eval/checkoutlens_eval", "scripts/check_repo_hygiene.py", "patternlab/patternlab"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests", "patternlab/tests", "worker/tests", "api/tests"]
-pythonpath = ["worker", "scripts", "patternlab", "api"]
+testpaths = ["tests", "patternlab/tests", "worker/tests", "api/tests", "eval/tests"]
+pythonpath = ["worker", "scripts", "patternlab", "api", "eval"]
 addopts = "-q"
 
 [[tool.mypy.overrides]]

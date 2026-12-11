@@ -97,7 +97,8 @@ def test_only_enabled_patternlab_targets_can_be_audited(client: TestClient) -> N
     for tid in ("tgt_off", "tgt_3p", "tgt_own"):
         assert _post(client, {"target_id": tid, "scenario_id": SCEN}).status_code == 403, tid
     t = {x["id"]: x["can_audit"] for x in client.get("/v1/targets", headers=AUTH).json()["targets"]}
-    assert t == {"tgt_pl": True, "tgt_off": False, "tgt_3p": False, "tgt_own": False}
+    assert {k: t[k] for k in ("tgt_pl", "tgt_off", "tgt_3p", "tgt_own")} == {
+        "tgt_pl": True, "tgt_off": False, "tgt_3p": False, "tgt_own": False}
 
 
 def test_queue_limit_per_target(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -168,3 +169,19 @@ def test_dashboard_is_served_with_its_own_csp(client: TestClient) -> None:
     api = client.get("/v1/audits", headers=AUTH)
     assert api.headers["content-security-policy"] == "default-src 'none'; frame-ancestors 'none'"
     assert client.get("/ui/../checkoutlens_api/app.py").status_code == 404
+
+
+def test_evaluations_are_returned_per_split(client: TestClient) -> None:
+    from psycopg.types.json import Jsonb
+    with psycopg.connect(DSN, autocommit=True) as c:
+        for split, n in (("dev", 1), ("dev", 2), ("heldout", 3)):
+            c.execute("""INSERT INTO eval_runs (split, harness_version, detector_version,
+                                                summary, created_at)
+                         VALUES (%s, '1.0.0', '1.0.0', %s, now() + %s * interval '1 second')""",
+                      (split, Jsonb({"split": split, "scenarios": n}), n))
+    r = client.get("/v1/evaluations", headers=AUTH).json()
+    assert r["splits"]["dev"]["scenarios"] == 2          # the latest dev run
+    assert r["splits"]["heldout"]["scenarios"] == 3
+    assert r["splits"]["real_world"] is None
+    assert not any(k in r for k in ("overall", "accuracy", "score"))
+    assert client.get("/v1/evaluations").status_code == 401

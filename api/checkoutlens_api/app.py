@@ -218,6 +218,19 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
             {"id": s.id, "name": s.name, "family": s.family, "patterns": dict(s.patterns)}
             for s in DEV_SCENARIOS]}
 
+    @app.get("/v1/evaluations", dependencies=guarded)
+    def evaluations(conn: Conn) -> dict[str, Any]:
+        """The latest evaluation per split. Dev, held-out and real-world results are
+        returned separately; there is no combined score."""
+        rows = conn.cursor(row_factory=dict_row).execute(
+            """SELECT DISTINCT ON (split) split, harness_version, detector_version, summary,
+                      created_at
+               FROM eval_runs ORDER BY split, created_at DESC""").fetchall()
+        by_split = {r["split"]: {**r["summary"], "stored_at": rpt.iso(r["created_at"])}
+                    for r in rows}
+        return {"splits": {s: by_split.get(s) for s in ("dev", "heldout", "real_world")},
+                "disclaimer": DISCLAIMER}
+
     # ---------------- write routes ----------------
 
     @app.post("/v1/audits", dependencies=guarded, status_code=202)

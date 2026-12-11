@@ -1,0 +1,232 @@
+"""CheckoutLens evaluation harness (Phase 8; roadmap "Evaluation harness").
+
+Runs every scenario of one split through the real runner (guard on, both
+devices) against PatternLab, runs the v1 detectors, and scores each
+(scenario, device, pattern) case against the scenario's ground-truth manifest.
+
+Reported per pattern and split, never combined into one number:
+  TP / FP / FN / TN, precision, recall, F1, false-positive rate,
+  not-evaluated rate, plus the "uncertain" and "expected not evaluated" cases,
+  and a per-family breakdown.
+
+Scoring (the same rules as the Phase 5 dev tests):
+  expected present        observed -> TP; anything else -> FN
+  expected absent         observed -> FP; anything else -> TN
+  expected not_evaluated  not evaluated -> correct; observed -> unsupported; none -> missed
+  expected uncertain      excluded from P/R; acceptable = not evaluated or low-confidence
+A detector "not evaluated" on a present/absent case counts toward the
+not-evaluated rate as well as FN/TN.
+
+Held-out scenarios: this module is the only code allowed to load them (the
+isolation check allowlists eval/). It still needs CHECKOUTLENS_ALLOW_HELDOUT=1 in
+the environment, set deliberately by whoever runs the held-out evaluation.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import socket
+import threading
+import time
+from collections import Counter, defaultdict
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Any
+
+import uvicorn
+from playwright.sync_api import Browser, sync_playwright
+
+from checkoutlens_detect.findings import DETECTOR_VERSION, Finding
+from checkoutlens_detect.run import detect_device
+from checkoutlens_runner.launch import launch_browser
+from checkoutlens_runner.runner import Target, run_device
+from checkoutlens_worker.patternlab_journeys import build_journey
+from patternlab.app import create_app
+from patternlab.scenarios import Scenario, load_manifest, load_scenarios
+
+PATTERNS = ("drip_pricing", "basket_sneaking", "false_urgency")
+DEVICES = ("desktop_1366", "mobile_390")
+HARNESS_VERSION = "1.0.0"
+
+
+@dataclass
+class Case:
+    scenario: str
+    family: str
+    device: str
+    pattern: str
+    expected: str
+    got: str                     # observed | not_evaluated | none | run_failed
+    confidence: str | None
+    outcome: str                 # TP FP FN TN | ne_correct ne_unsupported ne_missed |
+                                 # uncertain_ok uncertain_other
+
+
+@dataclass
+class Result:
+    split: str
+    cases: list[Case] = field(default_factory=list)
+    runs: dict[str, int] = field(default_factory=dict)
+
+
+def score(expected: str, f: Finding | None, run_ok: bool) -> tuple[str, str]:
+    if not run_ok:
+        got = "run_failed"
+    else:
+        got = f.status if f else "none"
+    observed = got == "observed"
+    if expected == "present":
+        return got, "TP" if observed else "FN"
+    if expected == "absent":
+        return got, "FP" if observed else "TN"
+    if expected == "not_evaluated":
+        if got == "not_evaluated":
+            return got, "ne_correct"
+        return got, "ne_unsupported" if observed else "ne_missed"
+    ok = got == "not_evaluated" or (observed and f is not None and f.confidence == "low")
+    return got, "uncertain_ok" if ok else "uncertain_other"
+
+
+def _ratio(a: int, b: int) -> float | None:
+    return round(a / b, 4) if b else None
+
+
+def metrics(cases: list[Case]) -> dict[str, Any]:
+    c = Counter(x.outcome for x in cases)
+    tp, fp, fn, tn = c["TP"], c["FP"], c["FN"], c["TN"]
+    p, r = _ratio(tp, tp + fp), _ratio(tp, tp + fn)
+    f1 = round(2 * p * r / (p + r), 4) if p and r else (0.0 if p == 0 or r == 0 else None)
+    scored = [x for x in cases if x.expected in ("present", "absent")]
+    return {
+        "cases": len(cases), "TP": tp, "FP": fp, "FN": fn, "TN": tn,
+        "precision": p, "recall": r, "f1": f1,
+        "fp_rate": _ratio(fp, fp + tn),
+        "not_evaluated_rate": _ratio(sum(1 for x in scored if x.got == "not_evaluated"),
+                                     len(scored)),
+        "run_failed": sum(1 for x in cases if x.got == "run_failed"),
+        "expected_not_evaluated": {k: c[k] for k in ("ne_correct", "ne_unsupported",
+                                                     "ne_missed")},
+        "uncertain": {k: c[k] for k in ("uncertain_ok", "uncertain_other")},
+    }
+
+
+def summarise(res: Result) -> dict[str, Any]:
+    by_pattern: dict[str, list[Case]] = defaultdict(list)
+    by_family: dict[tuple[str, str], list[Case]] = defaultdict(list)
+    for x in res.cases:
+        by_pattern[x.pattern].append(x)
+        by_family[(x.pattern, x.family)].append(x)
+    errors = [vars(x) for x in res.cases
+              if x.outcome in ("FP", "FN", "ne_unsupported", "ne_missed", "uncertain_other")]
+    return {
+        "harness_version": HARNESS_VERSION,
+        "detector_version": DETECTOR_VERSION,
+        "split": res.split,
+        "created_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        "scenarios": len({x.scenario for x in res.cases}),
+        "devices": list(DEVICES),
+        "runs": res.runs,
+        "per_pattern": {p: metrics(by_pattern[p]) for p in PATTERNS},
+        "per_family": {f"{p}/{fam}": metrics(cs) for (p, fam), cs in sorted(by_family.items())},
+        "errors": errors,
+        "note": ("Scores come from PatternLab, a store we built, scored against "
+                 "manifests we wrote. They are not a measure of accuracy on real "
+                 "websites. No single combined score is reported."),
+    }
+
+
+@contextmanager
+def patternlab_server() -> Iterator[str]:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = int(s.getsockname()[1])
+    server = uvicorn.Server(uvicorn.Config(create_app("test"), host="127.0.0.1", port=port,
+                                           log_level="warning"))
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    deadline = time.monotonic() + 15
+    while not server.started:
+        if time.monotonic() > deadline:
+            raise RuntimeError("PatternLab did not start")
+        time.sleep(0.02)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        t.join(timeout=5)
+
+
+def scenarios_for(split: str) -> list[Scenario]:
+    if split == "dev":
+        return load_scenarios()
+    if split == "heldout":
+        return [s for s in load_scenarios(include_heldout=True) if s.split == "heldout"]
+    raise ValueError(f"unknown split {split!r}")
+
+
+def evaluate(split: str, limit: int | None = None, browser: Browser | None = None,
+             base: str | None = None) -> Result:
+    """Run and score one split. Pass `browser` and `base` (a running PatternLab) to
+    reuse them, as the tests do; otherwise both are started here."""
+    if browser is None or base is None:
+        with patternlab_server() as own_base, sync_playwright() as p:
+            b = launch_browser(p, proxy_server=None)
+            try:
+                return evaluate(split, limit, b, own_base)
+            finally:
+                b.close()
+    scens = scenarios_for(split)[:limit]
+    res = Result(split=split)
+    runs: Counter[str] = Counter()
+    host = base.split("//", 1)[1]
+    for scen in scens:
+        expected: dict[str, str] = {e.pattern: e.expectation
+                                    for e in load_manifest(scen).expected}
+        journey = build_journey(scen)
+        for dev in DEVICES:
+            r = run_device(browser, journey,
+                           Target(base_url=f"{base}/s/{scen.id}",
+                                  allowed_hosts=frozenset({host})), dev)
+            runs[r.status] += 1
+            ok = r.status == "succeeded"
+            steps = [{"idx": s.idx, "op": s.op, "stage": s.stage, "url": s.url,
+                      "snapshot": s.snapshot} for s in r.steps]
+            got = {f.pattern: f for f in detect_device(journey, dev, steps)} if ok else {}
+            for pat in PATTERNS:
+                f = got.get(pat)
+                g, outcome = score(expected[pat], f, ok)
+                res.cases.append(Case(scen.id, scen.family, dev, pat, expected[pat], g,
+                                      f.confidence if f else None, outcome))
+    res.runs = dict(runs)
+    return res
+
+
+def to_markdown(s: dict[str, Any]) -> str:
+    def fmt(v: Any) -> str:
+        return "—" if v is None else (f"{v:.2f}" if isinstance(v, float) else str(v))
+    lines = [f"## {s['split']} split — {s['scenarios']} scenarios × {len(s['devices'])} devices",
+             "", f"Detector {s['detector_version']}, harness {s['harness_version']}, "
+             f"{s['created_at']}. Runs: {s['runs']}.", "",
+             "| Pattern | TP | FP | FN | TN | Precision | Recall | F1 | FP rate | "
+             "Not-evaluated rate | Uncertain ok/other | Expected-NE correct/unsupported/missed |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for p, m in s["per_pattern"].items():
+        u, ne = m["uncertain"], m["expected_not_evaluated"]
+        lines.append(
+            f"| {p} | {m['TP']} | {m['FP']} | {m['FN']} | {m['TN']} | {fmt(m['precision'])} | "
+            f"{fmt(m['recall'])} | {fmt(m['f1'])} | {fmt(m['fp_rate'])} | "
+            f"{fmt(m['not_evaluated_rate'])} | {u['uncertain_ok']}/{u['uncertain_other']} | "
+            f"{ne['ne_correct']}/{ne['ne_unsupported']}/{ne['ne_missed']} |")
+    lines += ["", f"_{s['note']}_", ""]
+    if s["errors"]:
+        lines += ["### Errors", "", "| Scenario | Family | Device | Pattern | Expected | Got |",
+                  "|---|---|---|---|---|---|"]
+        lines += [f"| {e['scenario']} | {e['family']} | {e['device']} | {e['pattern']} | "
+                  f"{e['expected']} | {e['got']} {e['confidence'] or ''} |" for e in s["errors"]]
+    return "\n".join(lines) + "\n"
+
+
+def dump(s: dict[str, Any]) -> str:
+    return json.dumps(s, indent=2, ensure_ascii=False)

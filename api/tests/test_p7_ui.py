@@ -24,7 +24,7 @@ from typing import Any
 import pytest
 import uvicorn
 from PIL import Image
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Browser, Page
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -169,7 +169,18 @@ class Stub:
             self.reviews.append(rv)
             return JSONResponse(rv, 201)
 
+        async def evaluations(request: Request) -> Response:
+            import json
+            res = Path(__file__).resolve().parents[2] / "eval" / "results"
+            latest = {}
+            for split in ("dev", "heldout"):
+                files = sorted(res.glob(f"*-{split}.json"))
+                latest[split] = json.loads(files[-1].read_text()) if files else None
+            return JSONResponse({"splits": {**latest, "real_world": None},
+                                 "disclaimer": DISCLAIMER})
+
         app = Starlette(routes=[
+            Route("/v1/evaluations", guard(evaluations)),
             Route("/v1/audits", guard(audits), methods=["GET", "POST"]),
             Route("/v1/audits/{aid}/report", guard(report)),
             Route("/v1/evidence/{eid}", guard(evidence)),
@@ -209,16 +220,15 @@ def stub() -> Iterator[tuple[Stub, str]]:
 
 
 @pytest.fixture
-def page(stub: tuple[Stub, str]) -> Iterator[tuple[Page, list[str]]]:
-    with sync_playwright() as p:
-        b = p.chromium.launch()
-        ctx = b.new_context(viewport={"width": 1280, "height": 900})
-        pg = ctx.new_page()
-        problems: list[str] = []
-        pg.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
-        pg.on("pageerror", lambda e: problems.append(str(e)))
-        yield pg, problems
-        b.close()
+def page(browser: Browser, stub: tuple[Stub, str]) -> Iterator[tuple[Page, list[str]]]:
+    # The shared session browser (repo-root conftest); a fresh context per test.
+    ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+    pg = ctx.new_page()
+    problems: list[str] = []
+    pg.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+    pg.on("pageerror", lambda e: problems.append(str(e)))
+    yield pg, problems
+    ctx.close()
 
 
 def _sign_in(pg: Page, base: str) -> None:
@@ -316,12 +326,12 @@ def test_start_audit(page: tuple[Page, list[str]], stub: tuple[Stub, str]) -> No
     assert not problems, problems
 
 
-def test_phone_layout_has_no_horizontal_overflow(stub: tuple[Stub, str]) -> None:
+def test_phone_layout_has_no_horizontal_overflow(browser: Browser,
+                                                 stub: tuple[Stub, str]) -> None:
     s, base = stub
-    with sync_playwright() as p:
-        b = p.chromium.launch()
-        ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True,
-                            device_scale_factor=2)
+    ctx = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True,
+                              device_scale_factor=2)
+    try:
         pg = ctx.new_page()
         _sign_in(pg, base)
         pg.goto(f"{base}/ui/#/audit/{AID}")
@@ -332,4 +342,21 @@ def test_phone_layout_has_no_horizontal_overflow(stub: tuple[Stub, str]) -> None
                       .map(e => e.getBoundingClientRect().right))""")
         assert widest <= 391, widest
         assert "false" not in pg.locator("main").inner_text().split()
-        b.close()
+    finally:
+        ctx.close()
+
+
+def test_evaluation_page_keeps_splits_separate(page: tuple[Page, list[str]],
+                                               stub: tuple[Stub, str]) -> None:
+    pg, problems = page
+    s, base = stub
+    _sign_in(pg, base)
+    pg.get_by_role("link", name="Evaluation").click()
+    pg.get_by_role("heading", name="Held-out scenarios").wait_for()
+    for name in ("Development scenarios", "Held-out scenarios", "Real-world pages"):
+        assert pg.get_by_role("heading", name=name).count() == 1
+    assert pg.locator("table").count() == 2           # dev and held-out; none for real world
+    text = pg.locator("main").inner_text()
+    assert "never combined into one number" in text
+    assert "no cases" in text                          # held-out has no timer positives
+    assert not problems, problems

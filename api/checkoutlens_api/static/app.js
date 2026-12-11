@@ -340,6 +340,49 @@ async function renderAudit(id) {
   if (active) pollTimer = setTimeout(route, POLL_MS);
 }
 
+// ---------- evaluation ----------
+
+const SPLIT_NAMES = {
+  dev: "Development scenarios",
+  heldout: "Held-out scenarios",
+  real_world: "Real-world pages",
+};
+const SPLIT_NOTES = {
+  dev: "The detectors were built against these scenarios, so these numbers are expected to be high.",
+  heldout: "Scenarios kept aside while the detectors were built. Still from PatternLab, which we wrote.",
+  real_world: "Not measured. Real pages have no ground truth here.",
+};
+
+const pct = (v) => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
+
+function evalTable(s) {
+  return h("table", {},
+    h("thead", {}, h("tr", {},
+      ["Pattern", "Found (TP)", "Missed (FN)", "False alarms (FP)", "Correctly clear (TN)",
+       "Precision", "Recall", "False-alarm rate", "Not evaluated"].map((c) => h("th", { scope: "col" }, c)))),
+    h("tbody", {}, Object.entries(s.per_pattern).map(([p, m]) => h("tr", {},
+      h("td", {}, patternName(p)), h("td", {}, String(m.TP)), h("td", {}, String(m.FN)),
+      h("td", {}, String(m.FP)), h("td", {}, String(m.TN)), h("td", {}, pct(m.precision)),
+      h("td", {}, m.TP + m.FN ? pct(m.recall) : "no cases"), h("td", {}, pct(m.fp_rate)),
+      h("td", {}, pct(m.not_evaluated_rate))))));
+}
+
+async function renderEvaluation() {
+  show(h("p", { class: "small" }, "Loading evaluation…"));
+  let data;
+  try { data = await api("/v1/evaluations"); } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  const sections = Object.entries(data.splits).map(([split, s]) => h("section", { class: "panel", "aria-labelledby": `h-${split}` },
+    h("h2", { id: `h-${split}` }, SPLIT_NAMES[split] || split),
+    h("p", { class: "small" }, SPLIT_NOTES[split] || ""),
+    s ? [h("p", { class: "small" }, `${s.scenarios} scenarios on ${s.devices.length} devices, detector ${s.detector_version}, run ${when(s.created_at)}.`),
+         evalTable(s),
+         s.errors.length ? h("p", {}, `${s.errors.length} case(s) scored wrong; see the stored results for details.`) : h("p", {}, "No case was scored wrong.")]
+      : h("p", {}, split === "real_world" ? "" : "No evaluation stored yet.")));
+  show(h("h1", {}, "Evaluation"),
+       h("p", { class: "lede" }, "How the v1 detectors score against PatternLab's ground truth, one table per kind of data. They are never combined into one number, and none of them measures accuracy on real websites."),
+       sections);
+}
+
 // ---------- evidence drawer ----------
 
 async function evidenceSlip(e) {
@@ -461,6 +504,7 @@ function route() {
   if (m) { if (drawer.hidden) renderAudit(m[1]); else pollTimer = setTimeout(route, POLL_MS); return; }
   closeDrawer();
   if (hash === "#/new") renderNew();
+  else if (hash === "#/evaluation") renderEvaluation();
   else renderAudits();
 }
 

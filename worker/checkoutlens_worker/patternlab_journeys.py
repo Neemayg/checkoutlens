@@ -19,8 +19,15 @@ PDP_SKUS = ("pl-backpack-01", "pl-notebook-01")   # the discounted product, then
 
 
 def journey_for(scen: Scenario) -> Journey:
+    """The journey for a DEV scenario; any other scenario is refused."""
     if scen.split != "dev":
         raise PermissionError("journeys are generated for dev scenarios only")
+    return build_journey(scen)
+
+
+def build_journey(scen: Scenario) -> Journey:
+    """The journey for any scenario. No split check: only the evaluation harness
+    (eval/, Phase 8) calls this directly; everything else uses journey_for()."""
     pres, lab = scen.presentation, labels(scen.presentation)
     cta = pres.continue_label or None
     phone = lab["phone"] + (" (needed for delivery updates)"
