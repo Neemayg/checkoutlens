@@ -129,7 +129,7 @@ def build() -> list[Scenario]:
     s.append(_mk("evidence/tooltip-fee", "evidence", {"drip_pricing": "lookalike"},
                  delivery_mode="tooltip_only"))
     # Held-out batch B: the v2 patterns under presentation changes.
-    for name, pats, pres in (
+    batch_b: tuple[tuple[str, dict[PatternName, Variant], Presentation], ...] = (
         ("shaming-spa", {"confirm_shaming": "on"}, Presentation(rendering="spa")),
         ("shaming-random-classes", {"confirm_shaming": "on"},
          Presentation(randomise_classes=True)),
@@ -150,7 +150,8 @@ def build() -> list[Scenario]:
         ("all-v2-hindi", {"confirm_shaming": "on", "false_discount": "on", "forced_action": "on",
                           "subscription_trap": "on"}, Presentation(language="hi")),
         ("clean-spa-random", {}, Presentation(rendering="spa", randomise_classes=True)),
-    ):
+    )
+    for name, pats, pres in batch_b:
         s.append(_mk(f"holdb/{name}", "holdb", pats, presentation=pres))
     return s
 
