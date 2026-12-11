@@ -128,6 +128,30 @@ def build() -> list[Scenario]:
                  evidence=EvidenceQuirks(missing_total=True)))
     s.append(_mk("evidence/tooltip-fee", "evidence", {"drip_pricing": "lookalike"},
                  delivery_mode="tooltip_only"))
+    # Held-out batch B: the v2 patterns under presentation changes.
+    for name, pats, pres in (
+        ("shaming-spa", {"confirm_shaming": "on"}, Presentation(rendering="spa")),
+        ("shaming-random-classes", {"confirm_shaming": "on"},
+         Presentation(randomise_classes=True)),
+        ("shaming-lookalike-spa", {"confirm_shaming": "lookalike"},
+         Presentation(rendering="spa")),
+        ("forced-spa-random", {"forced_action": "on"},
+         Presentation(rendering="spa", randomise_classes=True)),
+        ("forced-hinglish", {"forced_action": "on"}, Presentation(language="hinglish")),
+        ("forced-lookalike-random", {"forced_action": "lookalike"},
+         Presentation(randomise_classes=True)),
+        ("discount-inr-code", {"false_discount": "on"}, Presentation(money_format="inr_code")),
+        ("discount-lookalike-rs", {"false_discount": "lookalike"},
+         Presentation(money_format="rs")),
+        ("subscription-random", {"subscription_trap": "on"},
+         Presentation(randomise_classes=True)),
+        ("subscription-lookalike-hi", {"subscription_trap": "lookalike"},
+         Presentation(language="hi")),
+        ("all-v2-hindi", {"confirm_shaming": "on", "false_discount": "on", "forced_action": "on",
+                          "subscription_trap": "on"}, Presentation(language="hi")),
+        ("clean-spa-random", {}, Presentation(rendering="spa", randomise_classes=True)),
+    ):
+        s.append(_mk(f"holdb/{name}", "holdb", pats, presentation=pres))
     return s
 
 

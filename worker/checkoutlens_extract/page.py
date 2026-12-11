@@ -164,8 +164,35 @@ def _product(dom: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+DOM_LISTS = ("amounts", "image_rows", "controls", "timers", "headings", "multi_amount_texts",
+             "fee_texts")
+
+
+def _sanitise(dom: Any) -> dict[str, Any]:
+    """A damaged or partial extract (a key missing, null, or the wrong type) becomes an
+    ordinary, emptier one: lists of dicts where lists of dicts are expected."""
+    if not isinstance(dom, dict):
+        return {}
+    out = dict(dom)
+    for k in DOM_LISTS:
+        v = out.get(k)
+        out[k] = [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+    return out
+
+
 def extract_page(snapshot: dict[str, Any]) -> PageExtract:
-    dom: dict[str, Any] = snapshot.get("dom") or {}
+    """Never raises: a snapshot that cannot be read is "not evaluated", not a crash."""
+    try:
+        return _extract_page(snapshot)
+    except Exception:  # noqa: BLE001 - damaged input must not stop the audit
+        pe = PageExtract()
+        pe.ledger_status = "not_evaluated"
+        pe.warnings.append("malformed_snapshot")
+        return pe
+
+
+def _extract_page(snapshot: dict[str, Any]) -> PageExtract:
+    dom: dict[str, Any] = _sanitise((snapshot or {}).get("dom"))
     pe = PageExtract()
     if not dom:
         pe.ledger_status = "not_evaluated"

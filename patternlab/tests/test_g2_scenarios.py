@@ -18,6 +18,7 @@ from patternlab.app import create_app
 from patternlab.scenario_set import DECLINE_TEXT, DISCOUNT_SKU, DRIP_FEE_PAISE, build, manifest_for
 from patternlab.scenarios import (
     ALLOW_HELDOUT_ENV,
+    HELDOUT_B_FILE,
     HELDOUT_FILE,
     PATTERNS,
     SET_DIR,
@@ -73,8 +74,8 @@ def _to_summary(c: TestClient, s: Scenario) -> None:
 # ---------- T2.2 manifests: every scenario has one, and it validates ----------
 
 def test_t2_2_set_size_and_ids() -> None:
-    assert len(ALL) == 62
-    assert len({s.id for s in ALL}) == 62
+    assert len(ALL) == 74
+    assert len({s.id for s in ALL}) == 74
     assert all(re.fullmatch(r"sc-[0-9a-f]{6}", s.id) for s in ALL)
 
 
@@ -248,7 +249,9 @@ def test_t2_4_no_price_text_in_page(client: TestClient, s: Scenario) -> None:
 def test_t2_5_heldout_list_committed_and_used() -> None:
     data = json.loads(HELDOUT_FILE.read_text())
     assert data["set_version"] == "pl-v1.1" and data["families"]
-    assert heldout_families() == set(data["families"])
+    batch_b = json.loads(HELDOUT_B_FILE.read_text())
+    assert batch_b["locked_on"] == "2026-12-12" and batch_b["families"] == ["holdb"]
+    assert heldout_families() == set(data["families"]) | set(batch_b["families"])
     held = [s for s in ALL if s.split == "heldout"]
     assert 0 < len(held) < len(ALL)
     for s in ALL:

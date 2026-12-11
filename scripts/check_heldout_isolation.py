@@ -29,7 +29,7 @@ SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules", ".mypy_cach
 
 def needles() -> list[str]:
     out = ["CHECKOUTLENS_ALLOW_HELDOUT", "ALLOW_HELDOUT_ENV", "include_heldout",
-           "HELDOUT.json", "HELDOUT_FILE", "scenarios/pl-v1.1", "SET_DIR"]
+           "HELDOUT.json", "HELDOUT_FILE", "HELDOUT_B", "scenarios/pl-v1.1", "SET_DIR"]
     set_dir = ROOT / "patternlab" / "scenarios" / "pl-v1.1"
     index = json.loads((set_dir / "index.json").read_text(encoding="utf-8"))
     for s in index["scenarios"]:

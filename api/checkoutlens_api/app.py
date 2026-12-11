@@ -228,8 +228,8 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                FROM eval_runs ORDER BY split, created_at DESC""").fetchall()
         by_split = {r["split"]: {**r["summary"], "stored_at": rpt.iso(r["created_at"])}
                     for r in rows}
-        return {"splits": {s: by_split.get(s) for s in ("dev", "heldout", "real_world")},
-                "disclaimer": DISCLAIMER}
+        splits = ("dev", "heldout", "heldout_b", "real_world")
+        return {"splits": {s: by_split.get(s) for s in splits}, "disclaimer": DISCLAIMER}
 
     # ---------------- write routes ----------------
 

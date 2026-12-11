@@ -1,0 +1,25 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "holdb",
+  "id": "sc-3300ae",
+  "name": "holdb/discount-lookalike-rs",
+  "note": "",
+  "patterns": {
+    "false_discount": "lookalike"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "Handling fee",
+    "icon_only_buttons": false,
+    "language": "en",
+    "money_format": "rs",
+    "price_layout": "table",
+    "randomise_classes": false,
+    "rendering": "ssr"
+  },
+  "split": "heldout"
+}

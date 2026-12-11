@@ -71,6 +71,32 @@ function when(iso) {
 
 const rupees = (paise) => `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const patternName = (p) => PATTERN_NAMES[p] || p;
+
+// Plain-language note for a run that did not finish. Reasons come from the worker.
+const GUARD_NOTES = {
+  blocked_request: "it tried to reach an order or payment address, which is always blocked",
+  denied_method: "it tried a kind of request that is not allowed",
+  unexpected_nav: "the page sent it somewhere the audit did not expect",
+  popup: "the page opened a pop-up window",
+  submit_outside_allowlist: "the page tried to submit a form the audit does not allow",
+};
+function failureNote(r) {
+  if (r.status !== "failed" && r.status !== "partial") return null;
+  const why = String(r.failure_reason || "");
+  let reason = "the reason was not recorded";
+  const g = why.match(/guard: (\w+)/);
+  if (g) reason = `the safety guard stopped it: ${GUARD_NOTES[g[1]] || g[1]}`;
+  else if (why.includes("captcha")) reason = "the page showed a CAPTCHA, which automated audits never attempt";
+  else if (why.includes("auth_wall")) reason = "the page asked for a sign-in, and automated audits never sign in";
+  else if (why.includes("timeout") || why.includes("Timeout")) reason = "it took longer than the time allowed";
+  else if (why.includes("access_denied")) reason = "this target is not enabled for automated audits";
+  else if (why.includes("scenario not available")) reason = "that scenario is not available";
+  else if (why) reason = "an error stopped it (see the status line above)";
+  return h("section", { class: "panel", role: "status", "aria-labelledby": "h-fail" },
+    h("h2", { id: "h-fail" }, r.status === "partial" ? "This audit did not finish on every device" : "This audit did not finish"),
+    h("p", {}, `It stopped early because ${reason}.`),
+    h("p", { class: "small" }, "A device that did not finish has no findings, because its pages were not all seen. The pages that were captured are listed under “What was captured”. Starting a new audit is safe; nothing was submitted."));
+}
 const stageName = (s) => STAGE_NAMES[s] || s || "—";
 const deviceName = (d) => DEVICE_NAMES[d] || d;
 
@@ -323,6 +349,7 @@ async function renderAudit(id) {
       `${r.target.name}, `, h("span", { class: `status status-${r.status}` }, r.status),
       r.failure_reason ? ` (${r.failure_reason})` : "", `, started ${when(r.created_at)}`),
     active && h("p", { class: "small", role: "status" }, "This audit is still running. The page refreshes until it finishes."),
+    failureNote(r),
     h("section", { class: "panel", "aria-labelledby": "h-cov" },
       h("h2", { id: "h-cov", style: null }, "What was captured"), track(r)),
     h("section", { class: "panel", "aria-labelledby": "h-pat" },
@@ -333,7 +360,7 @@ async function renderAudit(id) {
       h("h2", { id: "h-find" }, `Findings (${observed.length} observed, ${r.summary.reviewed} reviewed)`),
       observed.length || notEval.length
         ? h("div", { class: "findings" }, observed.map((f) => findingCard(f, r)), notEval.map((f) => findingCard(f, r)))
-        : h("p", { class: "panel" }, active ? "Findings appear when the audit finishes." : "Nothing was observed for the patterns v1 checks.")),
+        : h("p", { class: "panel" }, active ? "Findings appear when the audit finishes." : "Nothing was observed for the patterns checked.")),
     h("section", { class: "panel", "aria-labelledby": "h-guard" },
       h("h2", { id: "h-guard" }, "Safety guard"), guardPanel(r.guard_events)),
   );
@@ -344,12 +371,14 @@ async function renderAudit(id) {
 
 const SPLIT_NAMES = {
   dev: "Development scenarios",
-  heldout: "Held-out scenarios",
+  heldout: "Held-out scenarios, batch A",
+  heldout_b: "Held-out scenarios, batch B",
   real_world: "Real-world pages",
 };
 const SPLIT_NOTES = {
   dev: "The detectors were built against these scenarios, so these numbers are expected to be high.",
   heldout: "Scenarios kept aside while the detectors were built. Still from PatternLab, which we wrote.",
+  heldout_b: "Written after the newer detectors existed, so weaker evidence than batch A. Also from PatternLab.",
   real_world: "Not measured. Real pages have no ground truth here.",
 };
 
@@ -379,7 +408,7 @@ async function renderEvaluation() {
          s.errors.length ? h("p", {}, `${s.errors.length} case(s) scored wrong; see the stored results for details.`) : h("p", {}, "No case was scored wrong.")]
       : h("p", {}, split === "real_world" ? "" : "No evaluation stored yet.")));
   show(h("h1", {}, "Evaluation"),
-       h("p", { class: "lede" }, "How the v1 detectors score against PatternLab's ground truth, one table per kind of data. They are never combined into one number, and none of them measures accuracy on real websites."),
+       h("p", { class: "lede" }, "How the detectors score against PatternLab's ground truth, one table per kind of data. They are never combined into one number, and none of them measures accuracy on real websites."),
        sections);
 }
 

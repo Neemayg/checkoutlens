@@ -18,7 +18,7 @@ from .harness import dump, evaluate, summarise, to_markdown
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="checkoutlens_eval")
-    ap.add_argument("--split", choices=["dev", "heldout"], required=True)
+    ap.add_argument("--split", choices=["dev", "heldout", "heldout_b"], required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--limit", type=int, default=None, help="first N scenarios (smoke runs)")
     ap.add_argument("--db", action="store_true", help="also store the summary in eval_runs")

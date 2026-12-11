@@ -371,6 +371,78 @@
       "id": "sc-f9b8ba",
       "name": "evidence/tooltip-fee",
       "split": "dev"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-c8f2f7",
+      "name": "holdb/shaming-spa",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-0578e8",
+      "name": "holdb/shaming-random-classes",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-de5a25",
+      "name": "holdb/shaming-lookalike-spa",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-3463c0",
+      "name": "holdb/forced-spa-random",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-6836fd",
+      "name": "holdb/forced-hinglish",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-6343ac",
+      "name": "holdb/forced-lookalike-random",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-06ab9c",
+      "name": "holdb/discount-inr-code",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-3300ae",
+      "name": "holdb/discount-lookalike-rs",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-d165ac",
+      "name": "holdb/subscription-random",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-34fd6d",
+      "name": "holdb/subscription-lookalike-hi",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-1ad5a2",
+      "name": "holdb/all-v2-hindi",
+      "split": "heldout"
+    },
+    {
+      "family": "holdb",
+      "id": "sc-3a07a1",
+      "name": "holdb/clean-spa-random",
+      "split": "heldout"
     }
   ],
   "set_version": "pl-v1.1"

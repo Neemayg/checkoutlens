@@ -181,8 +181,11 @@ def patternlab_history(base: str, scen: Scenario, sku: str) -> dict[str, Any] | 
 def scenarios_for(split: str) -> list[Scenario]:
     if split == "dev":
         return load_scenarios()
-    if split == "heldout":
-        return [s for s in load_scenarios(include_heldout=True) if s.split == "heldout"]
+    if split == "heldout":        # batch A: locked before any detector existed
+        return [s for s in load_scenarios(include_heldout=True)
+                if s.split == "heldout" and s.family != "holdb"]
+    if split == "heldout_b":      # batch B: written after the v2 detectors (weaker evidence)
+        return [s for s in load_scenarios(include_heldout=True) if s.family == "holdb"]
     raise ValueError(f"unknown split {split!r}")
 
 

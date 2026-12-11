@@ -1,0 +1,6 @@
+{
+  "_note": "Held-out batch B (pl-v1.1 set), Phase 10. Written on 12 Dec 2026 AFTER the detector 2.0.0 patterns existed, by the detector author, so it is weaker evidence than batch A (locked 3 Dec before any detector). It targets the four v2 patterns, which batch A has no positive cases for. Detector development and unit tests must never load these scenarios or manifests. If any scenario here is inspected to change a detector, move its family to dev and write new held-out cases.",
+  "set_version": "pl-v1.1",
+  "locked_on": "2026-12-12",
+  "families": ["holdb"]
+}

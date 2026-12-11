@@ -1,0 +1,28 @@
+{
+  "delivery_mode": "upfront",
+  "evidence": {
+    "missing_total": false,
+    "prices_as_images": false
+  },
+  "family": "holdb",
+  "id": "sc-1ad5a2",
+  "name": "holdb/all-v2-hindi",
+  "note": "",
+  "patterns": {
+    "confirm_shaming": "on",
+    "false_discount": "on",
+    "forced_action": "on",
+    "subscription_trap": "on"
+  },
+  "presentation": {
+    "continue_label": null,
+    "fee_label": "Handling fee",
+    "icon_only_buttons": false,
+    "language": "hi",
+    "money_format": "inr",
+    "price_layout": "table",
+    "randomise_classes": false,
+    "rendering": "ssr"
+  },
+  "split": "heldout"
+}

@@ -80,7 +80,8 @@ def _report(status: str = "succeeded") -> dict[str, Any]:
         "target": {"id": "tgt_pl", "name": "PatternLab", "kind": "patternlab"},
         "journey": {"id": "pl-dev-scenario", "version": 1, "boundary": "checkout_summary"},
         "scenario": {"id": "sc-4ca176"}, "devices": ["desktop_1366", "mobile_390"],
-        "status": status, "failure_reason": None, "attempt": 1,
+        "status": status, "attempt": 1,
+        "failure_reason": ("mobile_390: guard: blocked_request" if status == "partial" else None),
         "created_at": "2026-12-11T10:00:00+00:00", "finished_at": None,
         "coverage": {
             "desktop_1366": {"status": "succeeded", "boundary": "reached", "failure_reason": None,
@@ -137,7 +138,7 @@ class Stub:
 
         async def report(request: Request) -> Response:
             aid = request.path_params["aid"]
-            r = _report("queued" if aid == NEW_AID else "succeeded")
+            r = _report("queued" if aid == NEW_AID else "partial")
             if aid == NEW_AID:
                 r.update(audit_id=NEW_AID, findings=[], coverage={})
             if self.reviews and r["findings"]:
@@ -282,6 +283,9 @@ def test_report_drawer_and_review(page: tuple[Page, list[str]],
     assert pg.get_by_role("heading", name="Drip pricing observed — needs review").count() == 1
     assert pg.get_by_text("clock_does_not_drive_timer").count() >= 1
     assert pg.get_by_text("Subscription trap: not checked yet").count() == 1
+    assert pg.get_by_role("heading", name="This audit did not finish on every device").count() == 1
+    assert pg.get_by_text("an order or payment address, which is always blocked",
+                          exact=False).count() == 1
     assert pg.get_by_text("POST /api/order/place", exact=False).count() == 1
     assert pg.evaluate("window.__xss") is None
     for banned in ("confirmed", "violation", "illegal", "guilty"):

@@ -46,7 +46,7 @@ def conn() -> Iterator[psycopg.Connection[Any]]:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
         for name in ("0001_init.up.sql", "0002_runs.up.sql",
                      "0003_evidence.up.sql",
-                     "0004_reviews.up.sql", "0005_eval.up.sql"):
+                     "0004_reviews.up.sql", "0005_eval.up.sql", "0006_eval_batch_b.up.sql"):
             c.execute((MIGRATIONS / name).read_text())  # type: ignore[arg-type]
         c.autocommit = False
         yield c

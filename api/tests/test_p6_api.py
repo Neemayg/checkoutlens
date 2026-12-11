@@ -60,7 +60,7 @@ def seeded(tmp_path: Path) -> Iterator[dict[str, Any]]:
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
         for name in ("0001_init.up.sql", "0002_runs.up.sql", "0003_evidence.up.sql",
-                     "0004_reviews.up.sql", "0005_eval.up.sql"):
+                     "0004_reviews.up.sql", "0005_eval.up.sql", "0006_eval_batch_b.up.sql"):
             c.execute((MIGRATIONS / name).read_text())  # type: ignore[arg-type]
         c.execute("""INSERT INTO targets (id, name, kind, base_url, enabled)
                      VALUES ('tgt_pl', 'PatternLab', 'patternlab', 'http://patternlab', true)""")
@@ -144,7 +144,7 @@ def test_routes_take_ids_not_urls(client: TestClient) -> None:
     assert {p for p, _ in routes} == {
         "/", "/healthz", "/v1/audits", "/v1/audits/{audit_id}", "/v1/audits/{audit_id}/report",
         "/v1/audits/{audit_id}/guard-events", "/v1/evidence/{evidence_id}", "/v1/targets",
-        "/v1/patternlab/scenarios", "/v1/findings/{finding_id}/reviews"}
+        "/v1/patternlab/scenarios", "/v1/findings/{finding_id}/reviews", "/v1/evaluations"}
     r = client.post("/v1/audits", headers={**AUTH, "Idempotency-Key": "k" * 16},
                     json={"url": "http://x"})
     assert r.status_code == 422          # unknown fields (like a URL) are refused

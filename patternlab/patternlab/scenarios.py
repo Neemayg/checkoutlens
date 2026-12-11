@@ -17,6 +17,10 @@ from pydantic import BaseModel, ConfigDict, Field
 SET_VERSION = "pl-v1.1"
 SET_DIR = Path(__file__).resolve().parents[1] / "scenarios" / SET_VERSION
 HELDOUT_FILE = Path(__file__).resolve().parents[1] / "scenarios" / "HELDOUT.json"
+# Batch B (Phase 10): written after the v2 detectors existed, so it is a weaker
+# held-out than the first batch (which was locked before any detector). Never edited
+# once a detector has been run against it.
+HELDOUT_B_FILE = Path(__file__).resolve().parents[1] / "scenarios" / "HELDOUT_B.json"
 ALLOW_HELDOUT_ENV = "CHECKOUTLENS_ALLOW_HELDOUT"
 
 PatternName = Literal[
@@ -32,7 +36,7 @@ Variant = Literal["off", "on", "lookalike"]
 DeliveryMode = Literal["upfront", "announced", "tooltip_only", "pincode_dependent"]
 Family = Literal[
     "clean", "base", "hard", "combo", "layout", "labels", "buttons", "format",
-    "language", "rendering", "classes", "evidence",
+    "language", "rendering", "classes", "evidence", "holdb",
 ]
 Split = Literal["dev", "heldout"]
 Stage = Literal["pdp", "cart", "checkout_address", "checkout_summary", "account"]
@@ -97,7 +101,10 @@ def scenario_id(name: str) -> str:
 
 def heldout_families() -> set[str]:
     data = json.loads(HELDOUT_FILE.read_text(encoding="utf-8"))
-    return set(data["families"])
+    fams = set(data["families"])
+    if HELDOUT_B_FILE.exists():
+        fams |= set(json.loads(HELDOUT_B_FILE.read_text(encoding="utf-8"))["families"])
+    return fams
 
 
 def _read(path: Path) -> dict[str, object]:
