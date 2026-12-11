@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Stack smoke test: bring the whole local stack up and run one PatternLab audit through
+# the real path (API -> queue -> worker -> browser -> egress proxy -> PatternLab ->
+# detectors -> report). Needs Docker. Uses throwaway secrets; nothing leaves the machine.
+#   bash scripts/stack_smoke.sh
+set -euo pipefail
+
+export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 24)}"
+export CL_ADMIN_TOKEN="${CL_ADMIN_TOKEN:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 48)}"
+C="docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack"
+API=http://127.0.0.1:8080
+AUTH="Authorization: Bearer $CL_ADMIN_TOKEN"
+fail() { echo "FAIL $*"; $C logs --tail 60 worker api 2>&1 | tail -90 || true; exit 1; }
+cleanup() { $C down -v --remove-orphans >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+echo "== compose config validates =="
+$C config --quiet && echo "PASS compose config"
+
+echo "== build and start =="
+$C up -d --build --wait || fail "stack did not start"
+
+echo "== register the PatternLab target =="
+$C exec -T worker python3 /repo/scripts/seed_patternlab_target.py http://patternlab:3000 \
+  || fail "seed target"
+
+echo "== API basics =="
+[ "$(curl -s -o /dev/null -w '%{http_code}' $API/healthz)" = 200 ] || fail "healthz"
+[ "$(curl -s -o /dev/null -w '%{http_code}' $API/v1/audits)" = 401 ] || fail "no-token request was not refused"
+curl -s -D - -o /dev/null $API/ui/ | grep -qi '^content-security-policy:' || fail "dashboard CSP header"
+echo "PASS healthz, token required, dashboard served with its CSP"
+
+echo "== a URL in an audit request is refused =="
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: smoke-url-refused' -X POST $API/v1/audits \
+  -d '{"target_id":"tgt_patternlab","scenario_id":"sc-000000","url":"https://example.com"}')
+[ "$code" = 422 ] || fail "URL field accepted (HTTP $code)"
+echo "PASS unknown field (url) refused"
+
+echo "== queue one audit =="
+SC=$(curl -s -H "$AUTH" $API/v1/patternlab/scenarios | python3 -c '
+import json, sys
+for s in json.load(sys.stdin)["scenarios"]:
+    if s["patterns"].get("drip_pricing") == "on" and s["family"] == "base":
+        print(s["id"]); break')
+[ -n "$SC" ] || fail "no drip scenario listed"
+ID=$(curl -s -H "$AUTH" -H 'Content-Type: application/json' -H "Idempotency-Key: smoke-$SC" \
+  -X POST $API/v1/audits -d "{\"target_id\":\"tgt_patternlab\",\"scenario_id\":\"$SC\"}" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["audit_id"])') || fail "queue audit"
+echo "audit $ID (scenario $SC)"
+
+echo "== wait for the worker =="
+STATUS=""
+for _ in $(seq 1 90); do
+  STATUS=$(curl -s -H "$AUTH" $API/v1/audits/$ID | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))')
+  case "$STATUS" in succeeded|failed|partial) break;; esac
+  sleep 4
+done
+echo "status: $STATUS"
+[ "$STATUS" = succeeded ] || fail "audit ended as '$STATUS'"
+
+echo "== check the report =="
+curl -s -H "$AUTH" $API/v1/audits/$ID/report > /tmp/stack-report.json
+python3 - <<'PY' || fail "report checks"
+import json
+r = json.load(open("/tmp/stack-report.json"))
+assert r["disclaimer"], "no disclaimer"
+observed = [f for f in r["findings"] if f["status"] == "observed"]
+assert any(f["pattern"] == "drip_pricing" for f in observed), "no drip_pricing finding observed"
+assert r["guard_events"]["count"] == 0, f'guard events: {r["guard_events"]}'
+for f in observed:
+    assert f["evidence"], f'finding without evidence: {f["pattern"]}'
+print(f'PASS report: {len(observed)} observed finding(s), evidence on each, 0 guard events')
+PY
+echo "PASS stack smoke test"

@@ -5,5 +5,7 @@ RUN pip install --no-cache-dir --break-system-packages \
       playwright==1.64.1 pydantic==2.13.5 PyYAML==6.0.3 "psycopg[binary]==3.3.8" uvicorn==0.54.0 \
       starlette==1.7.0 jinja2==3.1.6 python-multipart==0.0.32
 WORKDIR /repo
+# Audit evidence (screenshots, DOM snapshots) goes to a named volume here, never into the repo.
+RUN mkdir -p /artefacts && chown pwuser:pwuser /artefacts
 USER pwuser
 ENV PYTHONPATH=/repo/worker:/repo/patternlab:/repo/tests/g3

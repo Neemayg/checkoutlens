@@ -1,0 +1,97 @@
+# The full local stack: database, API + dashboard, worker, egress proxy and PatternLab.
+#   docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack up -d --build --wait
+# Local use only. Nothing here is a deployment, and no third-party target is reachable:
+#   - the proxy runs the `dev` profile, so the only allowed host is `patternlab`;
+#   - the browser (worker) is on runner_net, which has no internet route of its own;
+#   - the API is published on 127.0.0.1 only, through web_net, which carries nothing else.
+# Set POSTGRES_PASSWORD and CL_ADMIN_TOKEN (32+ characters) in .env first.
+services:
+  proxy:
+    profiles: ["stack"]
+    volumes:
+      - ./proxy/dev:/etc/smokescreen:ro
+
+  db:
+    profiles: ["stack"]
+
+  migrate:
+    profiles: ["stack"]
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-checkoutlens}
+      POSTGRES_DB: ${POSTGRES_DB:-checkoutlens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - ./db/migrations:/migrations:ro
+      - ./scripts/stack_migrate.sh:/stack_migrate.sh:ro
+    command: ["sh", "/stack_migrate.sh"]
+    restart: "no"
+    networks: [app_net]
+
+  patternlab:
+    profiles: ["stack"]
+    build: {context: ., dockerfile: docker/patternlab.Dockerfile}
+    environment:
+      PATTERNLAB_PROFILE: dev
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [runner_net]
+
+  api:
+    profiles: ["stack"]
+    build: {context: ., dockerfile: docker/api.Dockerfile}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-checkoutlens}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-checkoutlens}
+      CL_ADMIN_TOKEN: ${CL_ADMIN_TOKEN:?Set CL_ADMIN_TOKEN in .env (32+ characters)}
+      CL_ARTEFACT_ROOT: /artefacts
+    volumes:
+      - artefacts:/artefacts:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [app_net, web_net]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+  worker:
+    profiles: ["stack"]
+    build: {context: ., dockerfile: docker/runner.Dockerfile}
+    init: true
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      proxy: {condition: service_started}
+      patternlab: {condition: service_started}
+    working_dir: /repo
+    command: ["python3", "-m", "checkoutlens_worker.main"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-checkoutlens}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-checkoutlens}
+      CL_ARTEFACT_ROOT: /artefacts
+      CL_JOURNEYS_DIR: /repo/journeys
+      CL_PROXY_SERVER: http://proxy:4750
+      CL_PROFILE: dev
+    volumes:
+      - ./:/repo:ro
+      - artefacts:/artefacts
+    # No capability drops here: Chromium's sandbox needs the defaults (the G3 probe
+    # service runs the same way). Isolation comes from the networks and the proxy.
+    networks: [app_net, runner_net]
+
+networks:
+  # Carries only the API's published port. Not internal, because published ports need a
+  # routable network; nothing else joins it.
+  web_net: {}
+
+volumes:
+  artefacts: {}
