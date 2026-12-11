@@ -1,13 +1,19 @@
-"""CheckoutLens report API (Phase 6; architecture §2, §6).
+"""CheckoutLens API and dashboard host (Phase 6 read routes, Phase 7 write routes + UI).
 
-Read-only in Phase 6. Rules:
+Rules:
 - every /v1 route needs the single admin token (MVP), compared in constant time;
   the app refuses to start without a token of at least 32 characters;
-- routes take IDs only. No route accepts a URL, and nothing here starts a browser;
+- routes take IDs only. No route accepts a URL. Starting an audit only queues a
+  job for the worker, and only for an enabled PatternLab target and a DEV scenario
+  (held-out scenarios cannot be resolved; third-party targets are refused);
 - an evidence image is served only if its file still hashes to the SHA-256
   recorded at capture, has not expired, and resolves inside the artefact root;
 - a report that fails `report.problems` (banned wording, missing disclaimer, an
-  observed finding without evidence) is not served.
+  observed finding without evidence) is not served;
+- a review records a person's judgement; it never changes a finding. Review notes
+  with banned wording are refused, so reports stay clean;
+- the dashboard (/ui) is static files with no third-party code; it gets its own
+  Content-Security-Policy (same-origin scripts and styles, no inline code).
 """
 
 import hashlib
@@ -17,18 +23,27 @@ import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import psycopg
-from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
+from pydantic import BaseModel, Field
 
 from checkoutlens_core.constants import DISCLAIMER
+from checkoutlens_worker import queue
+from checkoutlens_worker.scenario_ids import SCENARIO_JOURNEY_ID
 
 from . import report as rpt
 
 MIN_TOKEN_LEN = 32
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+Device = Literal["desktop_1366", "mobile_390"]
+ALLOWED_DEVICES: tuple[Device, ...] = ("desktop_1366", "mobile_390")
+MAX_QUEUED_PER_TARGET = 20
+REVIEWER = "admin"   # single admin in the MVP (architecture §2)
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
@@ -36,6 +51,24 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "X-Frame-Options": "DENY",
 }
+UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; "
+          "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+ID = r"^[A-Za-z0-9_-]{1,64}$"
+
+
+class AuditRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    target_id: str = Field(pattern=ID)
+    scenario_id: str = Field(pattern=ID)
+    devices: list[Device] = Field(
+        default_factory=lambda: list(ALLOWED_DEVICES), min_length=1, max_length=2)
+
+
+class ReviewRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    decision: Literal["agree_observed", "disagree_false_positive", "needs_more_evidence"]
+    note: str | None = Field(default=None, max_length=2000)
 
 
 def create_app(dsn: str | None = None, artefact_root: Path | None = None,
@@ -55,7 +88,10 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     @app.middleware("http")
     async def headers(request: Request, call_next: Callable[[Request], Any]) -> Response:
         resp: Response = await call_next(request)
+        is_ui = request.url.path == "/ui" or request.url.path.startswith("/ui/")
         for k, v in SECURITY_HEADERS.items():
+            if k == "Content-Security-Policy" and is_ui:
+                v = UI_CSP
             resp.headers.setdefault(k, v)
         return resp
 
@@ -71,7 +107,12 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
             conn.read_only = True
             yield conn
 
+    def db_rw() -> Iterator[psycopg.Connection[Any]]:
+        with psycopg.connect(dsn) as conn:
+            yield conn
+
     Conn = Annotated[psycopg.Connection[Any], Depends(db)]
+    ConnRW = Annotated[psycopg.Connection[Any], Depends(db_rw)]
     guarded = [Depends(auth)]
 
     def run_id(audit_id: str) -> str:
@@ -84,12 +125,18 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
+    @app.get("/")
+    def home() -> RedirectResponse:
+        return RedirectResponse("/ui/", status_code=307)
+
+    # ---------------- read routes ----------------
+
     @app.get("/v1/audits", dependencies=guarded)
     def audits(conn: Conn, limit: int = 50) -> dict[str, Any]:
         limit = max(1, min(limit, 200))
         rows = conn.cursor(row_factory=dict_row).execute(
             """SELECT r.id::text AS audit_id, r.target_id, r.journey_id, r.scenario_id,
-                      r.status, r.created_at, r.finished_at,
+                      r.devices, r.status, r.failure_reason, r.created_at, r.finished_at,
                       (SELECT count(*) FROM findings f WHERE f.run_id = r.id
                          AND f.attempt = r.completed_attempt
                          AND f.payload->>'status' = 'observed') AS observed,
@@ -99,6 +146,7 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         for r in rows:
             r["created_at"] = rpt.iso(r["created_at"])
             r["finished_at"] = rpt.iso(r["finished_at"])
+            r["devices"] = list(r["devices"])
         return {"audits": rows, "disclaimer": DISCLAIMER}
 
     def _report(conn: psycopg.Connection[Any], audit_id: str) -> dict[str, Any]:
@@ -106,8 +154,7 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         if data is None:
             raise HTTPException(404, "audit not found")
         report = rpt.assemble(data)
-        bad = rpt.problems(report)
-        if bad:
+        if rpt.problems(report):
             # Fail closed: a report with banned wording or unsupported findings is
             # never shown. The reasons are internal; the caller gets a generic error.
             raise HTTPException(500, "report failed its wording and evidence checks")
@@ -155,8 +202,79 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                         headers={"X-Evidence-SHA256": digest,
                                  "Content-Disposition": "inline"})
 
+    @app.get("/v1/targets", dependencies=guarded)
+    def targets(conn: Conn) -> dict[str, Any]:
+        rows = conn.cursor(row_factory=dict_row).execute(
+            """SELECT id, name, kind, enabled FROM targets ORDER BY name""").fetchall()
+        for t in rows:
+            t["can_audit"] = bool(t["enabled"] and t["kind"] == "patternlab")
+        return {"targets": rows}
+
+    @app.get("/v1/patternlab/scenarios", dependencies=guarded)
+    def scenarios() -> dict[str, Any]:
+        # Dev scenarios only (load_scenarios' default never returns held-out ones).
+        from checkoutlens_worker.patternlab_journeys import DEV_SCENARIOS
+        return {"scenarios": [
+            {"id": s.id, "name": s.name, "family": s.family, "patterns": dict(s.patterns)}
+            for s in DEV_SCENARIOS]}
+
+    # ---------------- write routes ----------------
+
+    @app.post("/v1/audits", dependencies=guarded, status_code=202)
+    def start_audit(body: AuditRequest, conn: ConnRW,
+                    idempotency_key: Annotated[str, Header(pattern=r"^[A-Za-z0-9_-]{8,128}$")]
+                    ) -> dict[str, Any]:
+        from checkoutlens_worker.patternlab_journeys import dev_scenario
+        devices: list[str] = list(dict.fromkeys(body.devices))
+        t = conn.execute("SELECT kind, enabled FROM targets WHERE id = %s",
+                         (body.target_id,)).fetchone()
+        if t is None:
+            raise HTTPException(404, "target not found")
+        if t[0] != "patternlab" or not t[1]:
+            raise HTTPException(403, "only enabled PatternLab targets can be audited")
+        try:
+            dev_scenario(body.scenario_id)
+        except LookupError:
+            raise HTTPException(422, "unknown scenario") from None
+        queued = conn.execute(
+            "SELECT count(*) FROM jobs WHERE target_id = %s AND state IN ('queued', 'leased')",
+            (body.target_id,)).fetchone()
+        if queued is not None and queued[0] >= MAX_QUEUED_PER_TARGET:
+            raise HTTPException(429, "too many audits queued for this target")
+        rid = queue.enqueue(conn, target_id=body.target_id, journey_id=SCENARIO_JOURNEY_ID,
+                            journey_version=1, devices=devices,
+                            idempotency_key=f"ui:{idempotency_key}",
+                            scenario_id=body.scenario_id)
+        status = conn.execute("SELECT status FROM audit_runs WHERE id = %s", (rid,)).fetchone()
+        conn.commit()
+        return {"audit_id": str(rid), "status": status[0] if status else "queued"}
+
+    @app.post("/v1/findings/{finding_id}/reviews", dependencies=guarded, status_code=201)
+    def add_review(finding_id: int, body: ReviewRequest, conn: ConnRW) -> dict[str, Any]:
+        note = (body.note or "").strip() or None
+        if note and rpt.WORD_RE.search(note):
+            raise HTTPException(422, "the note uses wording reports never contain "
+                                     "(legal conclusions); describe what the evidence shows")
+        f = conn.execute("SELECT run_id, fingerprint FROM findings WHERE id = %s",
+                         (finding_id,)).fetchone()
+        if f is None:
+            raise HTTPException(404, "finding not found")
+        row = conn.execute(
+            """INSERT INTO reviews (run_id, finding_fingerprint, reviewer, decision, note)
+               VALUES (%s, %s, %s, %s, %s) RETURNING id, created_at""",
+            (f[0], f[1], REVIEWER, body.decision, note)).fetchone()
+        conn.commit()
+        if row is None:
+            raise HTTPException(500, "review was not stored")
+        return {"review_id": f"rev_{row[0]}", "finding_id": f"fnd_{finding_id}",
+                "reviewer": REVIEWER, "decision": body.decision, "note": note,
+                "created_at": rpt.iso(row[1])}
+
     @app.exception_handler(psycopg.OperationalError)
     def db_down(_: Request, __: psycopg.OperationalError) -> JSONResponse:
         return JSONResponse({"detail": "database unavailable"}, status_code=503)
+
+    # ---------------- dashboard ----------------
+    app.mount("/ui", StaticFiles(directory=STATIC_DIR, html=True), name="ui")
 
     return app

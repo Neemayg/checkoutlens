@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>CheckoutLens</title>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="#/">CheckoutLens</a>
+    <nav class="bar-nav" aria-label="Main">
+      <a href="#/">Audits</a>
+      <a href="#/new">Run a PatternLab audit</a>
+      <button type="button" class="link" id="sign-out" hidden>Sign out</button>
+    </nav>
+  </header>
+  <p class="disclaimer" id="disclaimer">Technical observations and evidence only. Not legal advice. Not an audit certificate or a determination of regulatory compliance. Findings are signals requiring human review.</p>
+  <main id="main" tabindex="-1"></main>
+  <aside class="drawer" id="drawer" aria-label="Evidence" hidden></aside>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

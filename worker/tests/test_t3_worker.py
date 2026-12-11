@@ -45,7 +45,8 @@ def conn() -> Iterator[psycopg.Connection[Any]]:
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
         for name in ("0001_init.up.sql", "0002_runs.up.sql",
-                     "0003_evidence.up.sql"):
+                     "0003_evidence.up.sql",
+                     "0004_reviews.up.sql"):
             c.execute((MIGRATIONS / name).read_text())  # type: ignore[arg-type]
         c.autocommit = False
         yield c
@@ -362,3 +363,34 @@ def test_p6_worker_commits_evidence_and_report(conn: psycopg.Connection[Any], ta
     left = conn.execute("SELECT count(*) FROM evidence WHERE run_id = %s", (run_id,)).fetchone()
     conn.commit()
     assert left[0] == 0 and not (art / str(run_id)).exists()
+
+
+def test_p7_dashboard_scenario_runs_build_their_journey(
+        conn: psycopg.Connection[Any], target: str, tmp_path: Path) -> None:
+    """Phase 7: a run queued by the dashboard (journey `pl-dev-scenario`) gets the
+    journey of its dev scenario; an id that isn't a dev scenario fails without a retry."""
+    from pl_journeys import DEV_SCENARIOS
+
+    from checkoutlens_worker.scenario_ids import SCENARIO_JOURNEY_ID
+    scen = next(s for s in DEV_SCENARIOS if s.name == "base/drip_pricing-on")
+    ok = queue.enqueue(conn, target_id="tgt_test", journey_id=SCENARIO_JOURNEY_ID,
+                       journey_version=1, devices=["desktop_1366"],
+                       idempotency_key=uuid.uuid4().hex, scenario_id=scen.id)
+    bad = queue.enqueue(conn, target_id="tgt_test", journey_id=SCENARIO_JOURNEY_ID,
+                        journey_version=1, devices=["desktop_1366"],
+                        idempotency_key=uuid.uuid4().hex, scenario_id="sc-not-a-dev-scenario")
+    empty = tmp_path / "journeys"
+    empty.mkdir()                      # no journey files: the scenario run needs none
+    w = _worker(tmp_path / "art", empty)
+    try:
+        _wait(lambda: _job(conn, ok)[0] == "done" and _job(conn, bad)[0] in ("done", "dead"),
+              timeout=150, what="both jobs finished")
+    finally:
+        _stop(w)
+    assert _run(conn, ok)[0] == "succeeded"
+    patterns = conn.execute("SELECT pattern FROM findings WHERE run_id = %s", (ok,)).fetchall()
+    conn.commit()
+    assert ("drip_pricing",) in patterns
+    status, reason, _ = _run(conn, bad)
+    assert status == "failed" and reason is not None and "scenario not available" in reason
+    assert _job(conn, bad)[1] == 1     # not retried

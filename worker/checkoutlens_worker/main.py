@@ -30,6 +30,7 @@ from checkoutlens_runner.journey import load_journey
 from . import queue
 from .execute import EXIT_DENIED, EXIT_INFRA, EXIT_OK
 from .retention import cleanup_incomplete_attempt
+from .scenario_ids import SCENARIO_JOURNEY_ID
 
 
 @dataclass
@@ -70,7 +71,13 @@ def _spec(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job) -> dict[st
     if run is None or tgt is None:
         raise LookupError(f"run {job.run_id} or target {job.target_id} is missing")
     journey_id, devices, scenario_id = run
-    journey = load_journey(cfg.journeys_dir / f"{journey_id}.yaml")
+    if journey_id == SCENARIO_JOURNEY_ID and scenario_id:
+        # A dashboard-started PatternLab run: the journey is built for the run's
+        # scenario. Only dev scenarios resolve; held-out ids raise LookupError.
+        from checkoutlens_worker.patternlab_journeys import dev_scenario, journey_for
+        journey = journey_for(dev_scenario(scenario_id))
+    else:
+        journey = load_journey(cfg.journeys_dir / f"{journey_id}.yaml")
     base_url = tgt[1].rstrip("/") + (f"/s/{scenario_id}" if scenario_id else "")
     return {"run_id": str(job.run_id), "attempt": job.attempt, "devices": list(devices),
             "journey": journey.model_dump(mode="json"), "profile": cfg.profile,
@@ -88,6 +95,8 @@ def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job) -> str:
             spec_path.write_text(json.dumps(_spec(conn, cfg, job)))
         except FileNotFoundError as e:
             return queue.fail(conn, job, cfg.owner, f"journey not found: {e.filename}", False)
+        except LookupError as e:
+            return queue.fail(conn, job, cfg.owner, f"scenario not available: {e}", False)
         child = subprocess.Popen([sys.executable, "-m", "checkoutlens_worker.execute",
                                   "--spec", str(spec_path), "--out", str(out_path)],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)

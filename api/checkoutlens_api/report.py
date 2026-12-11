@@ -53,6 +53,9 @@ FROM findings WHERE run_id = %s AND attempt = %s ORDER BY device, pattern, id"""
        a.expires_at AS expires_at
 FROM evidence e LEFT JOIN artefacts a ON a.path = e.artefact_path
 WHERE e.run_id = %s AND e.attempt = %s ORDER BY e.id""",
+    "reviews": """SELECT id AS id, finding_fingerprint AS finding_fingerprint,
+       reviewer AS reviewer, decision AS decision, note AS note, created_at AS created_at
+FROM reviews WHERE run_id = %s AND %s IS NOT NULL ORDER BY created_at, id""",
     "guard_events": """SELECT device AS device, step_idx AS step_idx, kind AS kind,
        detail AS detail, ts AS ts
 FROM guard_events WHERE run_id = %s AND attempt = %s ORDER BY ts, step_idx""",
@@ -107,11 +110,20 @@ def assemble(data: dict[str, Any]) -> dict[str, Any]:
                        expires_at=iso(e["expires_at"]))
         ev_by_fp.setdefault(e["finding_fingerprint"], []).append(rec)
 
+    rv_by_fp: dict[str, list[dict[str, Any]]] = {}
+    for rv in data.get("reviews", []):
+        rv_by_fp.setdefault(rv["finding_fingerprint"], []).append(
+            {"review_id": f"rev_{rv['id']}", "reviewer": rv["reviewer"],
+             "decision": rv["decision"], "note": rv["note"],
+             "created_at": iso(rv["created_at"])})
+
     findings = []
     for row in data["findings"]:
         p = row["payload"]
         f = {"finding_id": f"fnd_{row['id']}", **{k: p.get(k) for k in FINDING_FIELDS}}
         f["evidence"] = ev_by_fp.get(p["fingerprint"], [])
+        f["reviews"] = rv_by_fp.get(p["fingerprint"], [])
+        f["review_status"] = f["reviews"][-1]["decision"] if f["reviews"] else "not_reviewed"
         findings.append(f)
 
     observed = [f for f in findings if f["status"] == "observed"]
@@ -148,6 +160,7 @@ def assemble(data: dict[str, Any]) -> dict[str, Any]:
                               for f in findings if f["status"] == "not_evaluated"],
             "checked_in_v1": list(CHECKED_IN_V1),
             "not_checked_in_v1": list(NOT_CHECKED_IN_V1),
+            "reviewed": sum(1 for f in observed if f["review_status"] != "not_reviewed"),
             "partial_devices_have_no_findings": any(
                 c["status"] != "succeeded" for c in coverage.values()),
         },

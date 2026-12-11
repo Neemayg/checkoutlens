@@ -59,7 +59,8 @@ def seeded(tmp_path: Path) -> Iterator[dict[str, Any]]:
     sha = hashlib.sha256(crop).hexdigest()
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
-        for name in ("0001_init.up.sql", "0002_runs.up.sql", "0003_evidence.up.sql"):
+        for name in ("0001_init.up.sql", "0002_runs.up.sql", "0003_evidence.up.sql",
+                     "0004_reviews.up.sql"):
             c.execute((MIGRATIONS / name).read_text())  # type: ignore[arg-type]
         c.execute("""INSERT INTO targets (id, name, kind, base_url, enabled)
                      VALUES ('tgt_pl', 'PatternLab', 'patternlab', 'http://patternlab', true)""")
@@ -134,14 +135,19 @@ def test_every_v1_route_needs_the_token(client: TestClient, seeded: dict[str, An
     assert client.get("/healthz").status_code == 200
 
 
-def test_routes_are_read_only_and_take_ids_not_urls(client: TestClient) -> None:
+def test_routes_take_ids_not_urls(client: TestClient) -> None:
     routes = {(r.path, m) for r in client.app.routes  # type: ignore[attr-defined]
               for m in getattr(r, "methods", set())}
-    assert {m for _, m in routes} <= {"GET", "HEAD"}
+    # The only write routes are starting a PatternLab audit and recording a review.
+    assert {(p, m) for p, m in routes if m not in ("GET", "HEAD")} == {
+        ("/v1/audits", "POST"), ("/v1/findings/{finding_id}/reviews", "POST")}
     assert {p for p, _ in routes} == {
-        "/healthz", "/v1/audits", "/v1/audits/{audit_id}", "/v1/audits/{audit_id}/report",
-        "/v1/audits/{audit_id}/guard-events", "/v1/evidence/{evidence_id}"}
-    assert client.post("/v1/audits", headers=AUTH, json={"url": "http://x"}).status_code == 405
+        "/", "/healthz", "/v1/audits", "/v1/audits/{audit_id}", "/v1/audits/{audit_id}/report",
+        "/v1/audits/{audit_id}/guard-events", "/v1/evidence/{evidence_id}", "/v1/targets",
+        "/v1/patternlab/scenarios", "/v1/findings/{finding_id}/reviews"}
+    r = client.post("/v1/audits", headers={**AUTH, "Idempotency-Key": "k" * 16},
+                    json={"url": "http://x"})
+    assert r.status_code == 422          # unknown fields (like a URL) are refused
     # No interactive docs or schema are exposed.
     for p in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(p).status_code == 404
