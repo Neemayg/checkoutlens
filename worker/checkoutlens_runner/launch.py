@@ -5,12 +5,17 @@
   so even loopback goes through the proxy (which refuses it).
 - QUIC is off and WebRTC may not use non-proxied UDP, so neither can bypass the proxy.
 - Service workers are blocked so the route guard sees every request; downloads are refused.
+- With CL_BROWSER_WS set, Chromium runs in a separate container (no database access) and this
+  process only drives it over a private, path-authenticated WebSocket.
 - Indian locale and timezone, fixed for reproducible evidence.
 """
 
+import os
+import time
 from typing import Any
 
 from playwright.sync_api import Browser, BrowserContext, Playwright
+from playwright.sync_api import Error as PlaywrightError
 
 CHROMIUM_ARGS: tuple[str, ...] = (
     "--disable-quic",
@@ -30,7 +35,33 @@ DEVICES: dict[str, dict[str, Any]] = {
 }
 
 
+CONNECT_ATTEMPTS = 15
+CONNECT_WAIT_S = 2.0
+
+
+def connect_browser(p: Playwright, ws_endpoint: str) -> Browser:
+    """Attach to the isolated browser container's Playwright server.
+
+    The server fixes the proxy and Chromium flags on its own side, so nothing the client
+    sends can change them. If the container is restarting (it crashed, or is starting up),
+    wait for it for about 30 s. Errors from here never print the endpoint: its path is
+    the control credential.
+    """
+    last: Exception | None = None
+    for _ in range(CONNECT_ATTEMPTS):
+        try:
+            return p.chromium.connect(ws_endpoint, timeout=5000)
+        except PlaywrightError as e:
+            last = e
+            time.sleep(CONNECT_WAIT_S)
+    raise PlaywrightError(
+        f"browser container unreachable ({type(last).__name__})") from None
+
+
 def launch_browser(p: Playwright, proxy_server: str | None) -> Browser:
+    ws = os.environ.get("CL_BROWSER_WS", "")
+    if ws:
+        return connect_browser(p, ws)
     kwargs: dict[str, Any] = {"args": list(CHROMIUM_ARGS)}
     if proxy_server:
         kwargs["proxy"] = {"server": proxy_server, "bypass": "<-loopback>"}

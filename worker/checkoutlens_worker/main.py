@@ -107,6 +107,16 @@ def child_env(env: dict[str, str] | None = None) -> dict[str, str]:
     return {k: v for k, v in src.items() if k not in CHILD_ENV_DENY}
 
 
+def scrub(text: str, env: dict[str, str] | None = None) -> str:
+    """Remove the browser control endpoint (its path is a credential) from error text that
+    would otherwise be stored in the database or shown in the dashboard."""
+    e = os.environ if env is None else env
+    ws = e.get("CL_BROWSER_WS", "")
+    for secret in filter(None, (ws, ws.rsplit("/", 1)[-1] if ws else "")):
+        text = text.replace(secret, "[redacted]")
+    return text
+
+
 def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job,
             info: dict[str, str] | None = None) -> str:
     """Run one claimed job to an outcome. Returns a short outcome label.
@@ -147,7 +157,7 @@ def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job,
                     cat["category"] = "lease_lost"
                     return "lease_lost"
             time.sleep(0.2)
-        err = (child.stderr.read() if child.stderr else "").strip()[-300:]
+        err = scrub((child.stderr.read() if child.stderr else "").strip())[-300:]
         try:
             if child.returncode == EXIT_OK:
                 queue.commit_result(conn, job, cfg.owner, json.loads(out_path.read_text()))

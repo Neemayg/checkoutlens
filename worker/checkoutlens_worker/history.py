@@ -8,18 +8,26 @@ detector reports "not evaluated: insufficient_historical_price_data" instead of 
 import json
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from typing import Any
 
 
-def patternlab_histories(base_url: str, skus: list[str], kind: str) -> dict[str, dict[str, Any]]:
+def _urllib_fetch(url: str) -> str:
+    with urllib.request.urlopen(url, timeout=10) as r:  # noqa: S310  (own PatternLab URL)
+        return str(r.read().decode())
+
+
+def patternlab_histories(base_url: str, skus: list[str], kind: str,
+                         fetch: Callable[[str], str] | None = None) -> dict[str, dict[str, Any]]:
+    """`fetch` lets a worker without a route to PatternLab (the browser is in its own
+    container) read the history through that browser, behind the same egress proxy."""
     if kind != "patternlab":
         return {}
+    get = fetch or _urllib_fetch
     out: dict[str, dict[str, Any]] = {}
     for sku in skus:
         try:
-            with urllib.request.urlopen(  # noqa: S310  (the run's own PatternLab base URL)
-                    f"{base_url.rstrip('/')}/__history/{sku}.json", timeout=10) as r:
-                out[sku] = json.load(r)
-        except (urllib.error.URLError, ValueError, OSError):
+            out[sku] = json.loads(get(f"{base_url.rstrip('/')}/__history/{sku}.json"))
+        except (urllib.error.URLError, ValueError, OSError, RuntimeError):
             continue
     return out

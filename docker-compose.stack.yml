@@ -1,5 +1,8 @@
 # The full local stack: database, API + dashboard, worker, egress proxy and PatternLab.
 #   docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack up -d --build --wait
+# The browser runs in its own container (`browser`): no database, API or sign-in secrets and no
+# route to them. The worker drives it over `ctl_net`, an internal network shared with nothing
+# else; the control port is never published and its URL path is the credential.
 # Local use only. Nothing here is a deployment, and no third-party target is reachable:
 #   - the proxy runs the `dev` profile, so the only allowed host is `patternlab`;
 #   - the browser (worker) is on runner_net, which has no internet route of its own;
@@ -65,14 +68,29 @@ services:
       timeout: 4s
       retries: 20
 
+  browser:
+    profiles: ["stack"]
+    build: {context: ., dockerfile: docker/browser.Dockerfile}
+    init: true
+    depends_on:
+      proxy: {condition: service_started}
+      patternlab: {condition: service_started}
+    environment:
+      CL_PROXY_SERVER: http://proxy:4750
+      CL_BROWSER_TOKEN: ${CL_BROWSER_TOKEN:?Set CL_BROWSER_TOKEN in .env (32+ characters)}
+    # No ports: nothing is published. No volumes, no database, no API credentials.
+    # Default capabilities are kept because Chromium's sandbox needs them; isolation is the
+    # network: runner_net (proxy, PatternLab) and ctl_net (the worker) only.
+    restart: unless-stopped
+    networks: [runner_net, ctl_net]
+
   worker:
     profiles: ["stack"]
     build: {context: ., dockerfile: docker/runner.Dockerfile}
     init: true
     depends_on:
       migrate: {condition: service_completed_successfully}
-      proxy: {condition: service_started}
-      patternlab: {condition: service_started}
+      browser: {condition: service_started}
     working_dir: /repo
     command: ["python3", "-m", "checkoutlens_worker.main"]
     environment:
@@ -80,15 +98,23 @@ services:
       CL_ARTEFACT_ROOT: /artefacts
       CL_JOURNEYS_DIR: /repo/journeys
       CL_PROXY_SERVER: http://proxy:4750
+      CL_BROWSER_WS: ws://browser:3000/${CL_BROWSER_TOKEN:?Set CL_BROWSER_TOKEN in .env (32+ characters)}
       CL_PROFILE: dev
     volumes:
       - ./:/repo:ro
       - artefacts:/artefacts
-    # No capability drops here: Chromium's sandbox needs the defaults (the G3 probe
-    # service runs the same way). Isolation comes from the networks and the proxy.
-    networks: [app_net, runner_net]
+    # The worker no longer runs Chromium, so it needs no route to PatternLab or the proxy:
+    # app_net (database) and ctl_net (the browser) only. It listens on nothing.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    networks: [app_net, ctl_net]
 
 networks:
+  # Worker <-> browser control only. Internal: no route out, nothing published, and neither
+  # the database, the API, the proxy nor PatternLab is on it.
+  ctl_net:
+    internal: true
   # Carries only the API's published port. Not internal, because published ports need a
   # routable network; nothing else joins it.
   web_net: {}

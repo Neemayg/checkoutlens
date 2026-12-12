@@ -10,9 +10,12 @@ Every variable the code or the Compose files read. **Secret** values must never 
 | `DATABASE_URL` | API, worker, eval CLI | Connection string. Built by Compose from the three above; set by hand only outside Compose | **Yes** | none | **Secret** (contains the password) |
 | `CL_ADMIN_TOKEN` | API | Bearer token for every `/v1` route and the dashboard sign-in. The API refuses to start if shorter than 32 characters | **Yes** | none | **Secret** |
 | `CL_TRUSTED_PROXIES` | API | Comma-separated IPs/CIDRs of reverse proxies whose `X-Forwarded-For` is believed, for sign-in throttling. Empty means the header is never read. A bad entry stops start-up | No | empty | Non-secret |
+| `CL_BROWSER_TOKEN` | browser container (as the control path), Compose (builds the worker's URL) | Credential for the browser control connection; the server refuses to start with fewer than 32 characters | **Yes** in the stack | none | **Secret** |
+| `CL_BROWSER_WS` | worker and its run child | Where to find the browser: `ws://browser:3000/<CL_BROWSER_TOKEN>`. When set, Chromium is not started locally. Scrubbed from stored error text | Set by Compose | unset (local Chromium, used by tests and the G3 gate) | **Secret** (contains the token) |
+| `CL_BROWSER_PORT` | browser container | Port of the browser server inside its private network (never published) | No | `3000` | Non-secret |
 | `CL_ARTEFACT_ROOT` | API (read-only), worker (write) | Directory holding evidence artefacts | No | `artefacts` (Compose: `/artefacts`) | Non-secret (the contents are private) |
 | `CL_JOURNEYS_DIR` | worker | Directory of journey definitions | No | `journeys` | Non-secret |
-| `CL_PROXY_SERVER` | worker | URL of the egress proxy the browser must use | Yes in Compose (`http://proxy:4750`) | empty | Non-secret |
+| `CL_PROXY_SERVER` | browser container (and worker spec) | URL of the egress proxy the browser must use. In the stack it is read by the browser container, which fixes it server-side | Yes in Compose (`http://proxy:4750`) | empty | Non-secret |
 | `CL_PROFILE` | worker | `dev` (PatternLab only), `production` (nothing allowed until a target is reviewed), `test` | No | `production` | Non-secret |
 | `CL_LEASE_S` | worker | Seconds a job lease lasts before another worker may take it | No | queue default | Non-secret |
 | `CL_HEARTBEAT_S` | worker | Seconds between lease heartbeats; keep well below `CL_LEASE_S` | No | queue default | Non-secret |
@@ -25,7 +28,7 @@ Every variable the code or the Compose files read. **Secret** values must never 
 
 ## Rules
 - Real values live in `.env` (local) or the host's secret store (deployment). `.env` is git-ignored; the hygiene check and the secret scan in CI fail on committed credentials.
-- The browser child process does **not** receive `DATABASE_URL`, `CL_ADMIN_TOKEN` or the Postgres credentials (`child_env` in `worker/checkoutlens_worker/main.py`).
+- The browser container receives **only** `CL_PROXY_SERVER` and `CL_BROWSER_TOKEN`. The worker's browser-driving child process does **not** receive `DATABASE_URL`, `CL_ADMIN_TOKEN` or the Postgres credentials (`child_env` in `worker/checkoutlens_worker/main.py`).
 - Generate the token with `python3 -c "import secrets; print(secrets.token_urlsafe(36))"` and the database password the same way.
 - Rotating `CL_ADMIN_TOKEN`: change it, restart the API, sign in again. Nothing else stores it.
 
@@ -35,5 +38,6 @@ POSTGRES_USER=checkoutlens
 POSTGRES_DB=checkoutlens
 POSTGRES_PASSWORD=<generate-your-own>
 CL_ADMIN_TOKEN=<generate-your-own-32+-chars>
+CL_BROWSER_TOKEN=<generate-your-own-32+-chars>
 CL_TRUSTED_PROXIES=172.30.10.0/24      # deployment only: the reverse proxy's network
 ```

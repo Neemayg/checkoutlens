@@ -42,3 +42,12 @@ def test_browser_child_does_not_inherit_database_or_sign_in_secrets() -> None:
            "POSTGRES_PASSWORD": "p", "PATH": "/usr/bin", "CL_PROXY_SERVER": "http://proxy:4750"}
     out = child_env(env)
     assert out == {"PATH": "/usr/bin", "CL_PROXY_SERVER": "http://proxy:4750"}
+
+
+def test_browser_endpoint_is_scrubbed_from_stored_errors() -> None:
+    from checkoutlens_worker.main import scrub
+    env = {"CL_BROWSER_WS": "ws://browser:3000/" + "k" * 40}
+    msg = f"connect failed: ws://browser:3000/{'k' * 40} (and {'k' * 40} alone)"
+    out = scrub(msg, env)
+    assert "k" * 40 not in out and "[redacted]" in out
+    assert scrub("nothing here", {}) == "nothing here"

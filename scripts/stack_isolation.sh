@@ -1,0 +1,138 @@
+# Browser isolation checks for the running local stack. Sourced by stack_smoke.sh after the
+# first audit passes; expects $C, $API, $AUTH, $SC, fail() and note().
+#
+# The probes run INSIDE the browser container (that is the attacker's position if Chromium
+# were compromised) and from the other containers that must not reach it.
+
+probe_browser() { $C exec -T browser python3 -c "$1"; }
+
+echo "== browser isolation: what the browser container can reach =="
+RES=$(probe_browser '
+import json, socket
+def tcp(h, p):
+    try:
+        socket.create_connection((h, p), timeout=3).close(); return "open"
+    except socket.gaierror: return "no-such-host"
+    except OSError: return "blocked"
+def via_proxy(line):
+    try:
+        s = socket.create_connection(("proxy", 4750), timeout=8)
+        s.sendall(line.encode()); data = s.recv(200).decode("latin1"); s.close()
+        return data.split("\r\n", 1)[0]
+    except OSError as e:
+        return "error " + type(e).__name__
+out = {
+ "db": tcp("db", 5432), "migrate": tcp("migrate", 5432), "api": tcp("api", 8080),
+ "worker_3000": tcp("worker", 3000), "worker_22": tcp("worker", 22),
+ "worker_5432": tcp("worker", 5432), "worker_8080": tcp("worker", 8080),
+ "worker_4750": tcp("worker", 4750), "worker_9222": tcp("worker", 9222),
+ "internet_443": tcp("1.1.1.1", 443), "internet_53": tcp("8.8.8.8", 53),
+ "patternlab": tcp("patternlab", 3000), "proxy": tcp("proxy", 4750),
+ "connect_example": via_proxy("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"),
+ "get_example": via_proxy("GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n"),
+ "connect_db": via_proxy("CONNECT db:5432 HTTP/1.1\r\nHost: db:5432\r\n\r\n"),
+ "connect_api": via_proxy("CONNECT api:8080 HTTP/1.1\r\nHost: api:8080\r\n\r\n"),
+ "connect_worker": via_proxy("CONNECT worker:3000 HTTP/1.1\r\nHost: worker:3000\r\n\r\n"),
+ "connect_patternlab": via_proxy("CONNECT patternlab:3000 HTTP/1.1\r\nHost: patternlab:3000\r\n\r\n"),
+}
+print(json.dumps(out))') || fail "isolation probe could not run in the browser container"
+echo "$RES"
+RES="$RES" python3 - <<'PY' || fail "browser isolation: the browser reached something it must not"
+import json, os
+r = json.loads(os.environ["RES"])
+bad = []
+for k in ("db", "migrate", "api", "worker_3000", "worker_22", "worker_5432", "worker_8080",
+          "worker_4750", "worker_9222", "internet_443", "internet_53"):
+    if r[k] == "open": bad.append(f"{k} is reachable")
+for k in ("connect_example", "get_example", "connect_db", "connect_api", "connect_worker"):
+    if " 200" in r[k] or r[k].startswith("HTTP/1.1 2"): bad.append(f"proxy allowed {k}: {r[k]}")
+# Controls: the probe works, and the allowed route really is allowed.
+assert r["patternlab"] == "open" and r["proxy"] == "open", f"control failed: {r}"
+assert " 200" in r["connect_patternlab"], f"allowed route not allowed: {r['connect_patternlab']}"
+assert not bad, "; ".join(bad)
+print("PASS the browser cannot reach PostgreSQL, the API, the worker or the internet; the proxy refuses unapproved destinations")
+PY
+
+echo "== browser isolation: secrets and published ports =="
+ENVOUT=$($C exec -T browser env)
+if printf '%s' "$ENVOUT" | grep -Eq 'DATABASE_URL|CL_ADMIN_TOKEN|POSTGRES_|CL_BROWSER_WS'; then
+  fail "browser container environment holds a database, API or worker secret"
+fi
+echo "PASS browser environment holds no database, API or worker secret"
+PUB=$($C ps --format json browser | python3 -c '
+import json, sys
+rows = [json.loads(l) for l in sys.stdin.read().splitlines() if l.strip()]
+rows = rows[0] if rows and isinstance(rows[0], list) else rows
+print(sum(len(r.get("Publishers") or []) for r in rows if r.get("Service") == "browser"))')
+[ "$PUB" = 0 ] || fail "the browser container publishes $PUB port(s)"
+echo "PASS the browser control port is not published to the host"
+
+echo "== browser isolation: who can use the control connection =="
+$C exec -T api python3 -c '
+import socket
+try:
+    socket.getaddrinfo("browser", 3000); print("resolves")
+except socket.gaierror:
+    print("no-such-host")' | grep -q no-such-host || fail "the API container can resolve the browser"
+echo "PASS the API container has no route to the browser"
+$C exec -T worker python3 - <<'PY' || fail "worker listens on a port, or the control path is not enforced"
+import os, sys
+sys.path.insert(0, "/repo/worker")
+listening = []
+for f in ("/proc/net/tcp", "/proc/net/tcp6"):
+    for line in open(f).read().splitlines()[1:]:
+        cols = line.split()
+        if cols[3] == "0A":
+            listening.append(cols[1])
+assert not listening, f"worker has listening sockets: {listening}"
+from playwright.sync_api import sync_playwright
+import checkoutlens_runner.launch as l
+l.CONNECT_ATTEMPTS, l.CONNECT_WAIT_S = 1, 0.1
+ok_ws = os.environ["CL_BROWSER_WS"]
+bad_ws = ok_ws.rsplit("/", 1)[0] + "/" + "w" * 40
+with sync_playwright() as p:
+    try:
+        l.connect_browser(p, bad_ws); raise SystemExit("wrong control path was accepted")
+    except Exception as e:
+        assert "w" * 40 not in str(e), "error text echoes the endpoint"
+    b = l.connect_browser(p, ok_ws); b.close()
+print("PASS the worker listens on nothing; the control path is required")
+PY
+
+echo "== browser crash: worker recovery =="
+wait_status() {  # $1 audit id; echoes the terminal status
+  local s=""
+  for _ in $(seq 1 120); do
+    s=$(curl -s -H "$AUTH" $API/v1/audits/$1 | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))')
+    case "$s" in succeeded|failed|partial) break;; esac
+    sleep 4
+  done
+  echo "$s"
+}
+queue_audit() {  # $1 idempotency key
+  curl -s -H "$AUTH" -H 'Content-Type: application/json' -H "Idempotency-Key: $1" \
+    -X POST $API/v1/audits -d "{\"target_id\":\"tgt_patternlab\",\"scenario_id\":\"$SC\"}" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["audit_id"])'
+}
+W0=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q worker)")
+B0=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q browser)")
+CRASH=$(queue_audit smoke-crash-1) || fail "queue crash audit"
+sleep 4
+docker kill "$($C ps -q browser)" >/dev/null || fail "could not kill the browser container"
+echo "killed the browser container mid-audit ($CRASH)"
+for _ in $(seq 1 30); do
+  [ "$(docker inspect -f '{{.State.Running}}' "$($C ps -q browser)" 2>/dev/null)" = true ] && break
+  sleep 2
+done
+[ "$(docker inspect -f '{{.State.Running}}' "$($C ps -q browser)")" = true ] || fail "the browser container did not restart"
+B1=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q browser)")
+[ "$B0" != "$B1" ] || fail "the browser container was not actually restarted"
+S=$(wait_status "$CRASH")
+echo "audit interrupted by the crash ended as: $S"
+case "$S" in succeeded|failed|partial) ;; *) fail "the interrupted audit is stuck ($S)";; esac
+W1=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q worker)")
+[ "$W0" = "$W1" ] || fail "the worker container restarted because the browser crashed"
+AFTER=$(queue_audit smoke-crash-2) || fail "queue the follow-up audit"
+S2=$(wait_status "$AFTER")
+[ "$S2" = succeeded ] || fail "audit after the browser restart ended as '$S2'"
+echo "PASS the worker kept running, the interrupted audit reached '$S', and the next audit succeeded"

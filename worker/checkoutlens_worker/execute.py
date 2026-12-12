@@ -13,6 +13,7 @@ import os
 import sys
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -24,7 +25,7 @@ from checkoutlens_detect.run import detect_device
 from checkoutlens_evidence import build as build_evidence
 from checkoutlens_runner.capture import ArtefactStore
 from checkoutlens_runner.journey import parse_journey
-from checkoutlens_runner.launch import launch_browser
+from checkoutlens_runner.launch import launch_browser, new_context
 from checkoutlens_runner.runner import Target, run_device
 from checkoutlens_worker.history import patternlab_histories
 
@@ -61,6 +62,20 @@ def _status(devices: list[dict[str, Any]]) -> tuple[str, str]:
     return "partial", reasons
 
 
+def _browser_fetch(browser: Any) -> Callable[[str], str]:
+    def fetch(url: str) -> str:
+        ctx = new_context(browser, "desktop_1366")
+        try:
+            page = ctx.new_page()
+            resp = page.goto(url, timeout=10_000)
+            if resp is None or not resp.ok:
+                raise RuntimeError("history unavailable")
+            return str(resp.text())
+        finally:
+            ctx.close()
+    return fetch
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--spec", required=True, type=Path)
@@ -89,11 +104,16 @@ def main(argv: list[str] | None = None) -> int:
     devices: list[dict[str, Any]] = []
     account_journey = parse_journey(spec["account_journey"]) if spec.get("account_journey") \
         else None
-    histories = patternlab_histories(target.base_url, [i.sku for i in journey.intended_items],
-                                     t["kind"])
+    skus = [i.sku for i in journey.intended_items]
     try:
         with sync_playwright() as p:
             browser = launch_browser(p, spec.get("proxy_server") or None)
+            # With a separate browser container this process has no route to PatternLab, so
+            # the (PatternLab-only) price history is read through the browser, which goes
+            # through the same egress proxy.
+            histories = patternlab_histories(
+                target.base_url, skus, t["kind"],
+                fetch=_browser_fetch(browser) if os.environ.get("CL_BROWSER_WS") else None)
             for device in spec["devices"]:
                 store = ArtefactStore(root, spec["run_id"], spec["attempt"], device)
                 r = run_device(browser, journey, target, device, store=store,

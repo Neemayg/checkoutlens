@@ -1,0 +1,35 @@
+// Isolated browser container: a Playwright browser server and nothing else.
+//
+// - Proxy and Chromium flags are fixed HERE, from this container's own environment, so a
+//   client cannot change them (the same flags as worker/checkoutlens_runner/launch.py).
+// - The control endpoint's path is the credential (CL_BROWSER_TOKEN). The port is never
+//   published to the host; only the worker shares a network with this container.
+// - This container has no database, API or sign-in secrets and no route to them.
+const { chromium } = require(process.env.PW_PKG);
+
+const token = process.env.CL_BROWSER_TOKEN || "";
+const proxy = process.env.CL_PROXY_SERVER || "";
+if (token.length < 32) { console.error("CL_BROWSER_TOKEN must be at least 32 characters"); process.exit(2); }
+if (!proxy) { console.error("CL_PROXY_SERVER must be set: the browser may only use the egress proxy"); process.exit(2); }
+
+const ARGS = [
+  "--disable-quic",
+  "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+  "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+  "--disable-background-networking", "--disable-component-update",
+  "--disable-domain-reliability", "--no-pings", "--disable-sync",
+];
+
+(async () => {
+  const server = await chromium.launchServer({
+    args: ARGS,
+    proxy: { server: proxy, bypass: "<-loopback>" },
+    host: "0.0.0.0",
+    port: Number(process.env.CL_BROWSER_PORT || 3000),
+    wsPath: token,
+  });
+  console.log(JSON.stringify({ event: "browser_server_ready" }));   // never the endpoint
+  const stop = async () => { try { await server.close(); } finally { process.exit(0); } };
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+})().catch((e) => { console.error("browser server failed:", String(e && e.message || e).slice(0, 200)); process.exit(1); });

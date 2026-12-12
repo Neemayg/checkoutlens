@@ -6,6 +6,7 @@
 set -euo pipefail
 
 export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 24)}"
+export CL_BROWSER_TOKEN="${CL_BROWSER_TOKEN:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 48)}"
 export CL_ADMIN_TOKEN="${CL_ADMIN_TOKEN:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 48)}"
 C="docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack"
 API=http://127.0.0.1:8080
@@ -86,4 +87,6 @@ for f in observed:
     assert f["evidence"], f'finding without evidence: {f["pattern"]}'
 print(f'PASS report: {len(observed)} observed finding(s), evidence on each, 0 guard events')
 PY
+# shellcheck source=scripts/stack_isolation.sh
+source "$(dirname "$0")/stack_isolation.sh"
 echo "PASS stack smoke test"

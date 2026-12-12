@@ -24,5 +24,9 @@ assert "db" not in {k for k, v in cfg["services"].items() if v.get("ports")}, "d
 vols = [str(v) for v in cfg["services"]["proxy"]["volumes"]]
 assert any("proxy/dev" in v for v in vols), "proxy must stay on the dev allow-list"
 assert cfg["services"]["worker"]["environment"]["CL_PROFILE"] == "dev", "worker profile"
+b = cfg["services"]["browser"]
+assert not b.get("ports") and not b.get("volumes"), "browser must publish nothing and mount nothing"
+assert set(b["networks"]) == {"runner_net", "ctl_net"}, "browser networks"
+assert "runner_net" not in cfg["services"]["worker"]["networks"], "worker must not sit on runner_net"
 PY
 echo "deploy config ok"

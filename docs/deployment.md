@@ -8,8 +8,8 @@ Status: **written and checked, never started.** No live deployment happens witho
 - `scripts/check_deploy_config.sh`: renders the merged configuration (`docker compose config`, nothing started) and asserts: only the edge publishes publicly, the database publishes nothing, the trusted proxy address, the proxy allow-list and worker profile. Runs in CI.
 
 ## Before anyone runs it (owner approval needed)
-1. Review the Compose network findings in `docs/security-verification.md` (notably the worker/browser shares `app_net` with the database).
-2. Provide `POSTGRES_PASSWORD`, `CL_ADMIN_TOKEN` (32+ characters) and `CL_EDGE_HOST` through the host's secret store, not the repository (`docs/environment.md`).
+1. Review the Compose topology in `docs/security-verification.md` (browser isolation is implemented and CI-verified).
+2. Provide `POSTGRES_PASSWORD`, `CL_ADMIN_TOKEN` and `CL_BROWSER_TOKEN` (32+ characters each) and `CL_EDGE_HOST` through the host's secret store, not the repository (`docs/environment.md`).
 3. Pin the Caddy image by digest.
 4. Decide on backups for the Postgres volume and the artefact volume (not designed yet).
 5. Run one API replica only (the sign-in throttle is in memory).

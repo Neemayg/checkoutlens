@@ -30,7 +30,9 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 | Egress proxy config has no open allow-list in prod profile | `tests/test_proxy_config.py` | Auto |
 | Third-party targets disabled | `proxy/dev` allows `patternlab` only; `check_deploy_config.sh` asserts the deployment keeps it | Auto |
 | Browser child cannot read the database URL or sign-in token from its environment | `test_browser_child_does_not_inherit_database_or_sign_in_secrets` | Auto |
-| Worker container shares `app_net` with the database while running the browser | **Review item, see below.** Not blocked by network rules, only by the browser being told to use the proxy | Open (owner decision) |
+| The browser runs in its own container: no database, API or worker route, no database or sign-in secrets, no published port | `tests/test_stack_topology.py` (static) and `scripts/stack_isolation.sh` (against the running stack, CI): probes from inside the browser container to `db`, `api`, `worker` ports and the internet all fail; the proxy refuses `example.com`, `db`, `api`, `worker`; its environment holds no secret; no published ports | Auto |
+| Control connection is private, authenticated and restricted | Internal `ctl_net` shared only with the worker; URL path is a 32+ character token; wrong path refused; API container cannot resolve the browser; the worker listens on no port; `test_p13_remote_browser.py` | Auto |
+| Browser crash does not break the worker | `stack_isolation.sh` kills the browser mid-audit: the browser restarts, the worker keeps running, the interrupted audit reaches a terminal state, and the next audit succeeds | Auto |
 
 ## 4. Payment protections
 | Check | How | Status |
@@ -90,10 +92,16 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 |---|---|---|
 | Held-out scenarios loadable only by `eval/` with `CHECKOUTLENS_ALLOW_HELDOUT=1`; CI never sets it | `tests/test_heldout_guard.py`, `check_heldout_isolation.py` | Auto |
 
-## Compose network layout review (owner review item)
-Findings from reading `docker-compose.yml`, `docker-compose.stack.yml` and `deploy/docker-compose.prod.yml`:
+## Compose network layout review (browser split done)
+Owner approved the split on 12 Dec 2026. Resulting topology:
 
-1. **Good:** `runner_net` and `app_net` are internal; the only way out for the browser is the Smokescreen proxy; the database publishes nothing; PatternLab is read-only with all capabilities dropped; the API drops all capabilities and mounts artefacts read-only.
-2. **Gap (needs your decision):** the worker container sits on both `app_net` (database) and `runner_net`, and the browser runs inside that same container. Chromium is told to use the proxy, but nothing at the network level stops a compromised browser from opening a direct connection to the database host. Mitigations already in place: the browser child no longer receives the database URL or token. **Stronger fix, an architecture change:** split the browser executor into its own container on `runner_net` only, passing specs and results through a shared volume. This is a genuinely new architectural change, so it is **not made without your approval**.
-3. **Minor:** `web_net` is not internal (publishing a port needs that), so the API container has a route out. The API makes no outbound requests, but a network egress rule on the host would be a good extra layer.
-4. **Deployment overlay:** adds `edge_net` (edge and API only) with a pinned subnet so the API can trust exactly one proxy address.
+```
+ api ──app_net── db        worker ──app_net── db
+                           worker ──ctl_net(internal)── browser ──runner_net(internal)── proxy ──egress_net── allow-listed hosts
+                                                                              └─────────── patternlab
+ edge ──edge_net── api     (deployment overlay only)
+```
+1. The browser is on `runner_net` (proxy, PatternLab) and `ctl_net` (the worker). It has no route to the database, the API, the edge or the internet, and no secrets other than its own control token.
+2. The worker is on `app_net` and `ctl_net`. It runs no browser, listens on nothing, has all capabilities dropped, and reads PatternLab price history through the browser, not directly.
+3. The proxy is unchanged: Smokescreen dev profile, PatternLab only. Request guards, allow-lists and payment/cancel deny lists live in the worker's runner code and still apply; the proxy flags (`--disable-quic`, WebRTC policy) are now fixed inside the browser container.
+4. Residual points: `web_net` is not internal (a published port needs that), so the API container has an outbound route though it makes no outbound calls. Docker has no per-container firewall inside a shared network, so the worker being unreachable depends on it listening on nothing, which the CI check asserts.
