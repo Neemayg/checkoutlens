@@ -273,3 +273,19 @@ def test_requests_are_logged_without_secrets_or_ids(client: TestClient,
     assert "/v1/audits/{audit_id}" in out and "401" in out
     assert TOKEN.split(" ", 1)[-1] not in out and "wrong-token-value" not in out
     assert "secret=abc" not in out
+
+
+def test_repeated_failed_sign_ins_are_throttled(seeded: dict[str, Any]) -> None:
+    c = TestClient(create_app(DSN, seeded["root"], TOKEN, max_failed_auth=3))
+    bad = {"Authorization": "Bearer wrong"}
+    assert [c.get("/v1/audits", headers=bad).status_code for _ in range(3)] == [401] * 3
+    r = c.get("/v1/audits", headers=bad)
+    assert r.status_code == 429 and r.headers["Retry-After"] == "60"
+    # Locked out means locked out: even the right token waits, and the open routes work.
+    assert c.get("/v1/audits", headers=AUTH).status_code == 429
+    assert c.get("/healthz").status_code == 200
+
+
+def test_correct_sign_ins_never_count_as_failures(seeded: dict[str, Any]) -> None:
+    c = TestClient(create_app(DSN, seeded["root"], TOKEN, max_failed_auth=2))
+    assert all(c.get("/v1/audits", headers=AUTH).status_code == 200 for _ in range(10))

@@ -23,6 +23,7 @@ import logging
 import os
 import time
 import uuid
+from collections import deque
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -94,8 +95,11 @@ def log_request(request: Request, rid: str, status: int, started: float) -> None
         "ms": round((time.monotonic() - started) * 1000, 1)}))
 
 
+AUTH_WINDOW_S = 60
+
+
 def create_app(dsn: str | None = None, artefact_root: Path | None = None,
-               admin_token: str | None = None) -> FastAPI:
+               admin_token: str | None = None, max_failed_auth: int = 20) -> FastAPI:
     dsn = dsn if dsn is not None else os.environ.get("DATABASE_URL", "")
     root = (artefact_root or Path(os.environ.get("CL_ARTEFACT_ROOT", "artefacts"))).resolve()
     token = admin_token if admin_token is not None else os.environ.get("CL_ADMIN_TOKEN", "")
@@ -126,10 +130,28 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
             resp.headers.setdefault(k, v)
         return resp
 
+    failures: dict[str, deque[float]] = {}
+
     def auth(request: Request) -> None:
+        # Failed sign-ins are counted per client address. After `max_failed_auth` in the
+        # window the client is told to wait, even if its next guess is right. Behind a
+        # reverse proxy every client may share one address, so the proxy must pass the
+        # real address on before this is relied on in a deployment.
+        who = request.client.host if request.client else "unknown"
+        now = time.monotonic()
+        recent = failures.get(who)
+        if recent is not None:
+            while recent and now - recent[0] > AUTH_WINDOW_S:
+                recent.popleft()
+            if len(recent) >= max_failed_auth:
+                raise HTTPException(429, "too many failed sign-ins; wait and try again",
+                                    headers={"Retry-After": str(AUTH_WINDOW_S)})
         h = request.headers.get("authorization", "")
         scheme, _, given = h.partition(" ")
         if scheme.lower() != "bearer" or not hmac.compare_digest(given.encode(), expected):
+            if len(failures) >= 1000 and who not in failures:
+                failures.pop(next(iter(failures)))      # bounded memory
+            failures.setdefault(who, deque()).append(now)
             raise HTTPException(401, "missing or invalid token",
                                 headers={"WWW-Authenticate": "Bearer"})
 
