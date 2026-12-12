@@ -89,4 +89,6 @@ print(f'PASS report: {len(observed)} observed finding(s), evidence on each, 0 gu
 PY
 # shellcheck source=scripts/stack_isolation.sh
 source "$(dirname "$0")/stack_isolation.sh"
+# shellcheck source=scripts/stack_backup_test.sh
+source "$(dirname "$0")/stack_backup_test.sh"
 echo "PASS stack smoke test"

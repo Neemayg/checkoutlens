@@ -1,7 +1,7 @@
 # Shared helpers for backup.sh, restore.sh and the restore test. Source, don't run.
 # COMPOSE selects the stack (default: the local one; a deployment adds its overlay).
 COMPOSE="${CL_COMPOSE:-docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack}"
-TABLES=(targets audit_runs jobs audit_steps artefacts findings evidence reviews guard_events)
+TABLES=(targets audit_runs jobs audit_steps device_runs artefacts findings evidence reviews eval_runs guard_events)
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 

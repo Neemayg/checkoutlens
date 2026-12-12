@@ -41,13 +41,16 @@ assert sys.argv[3].split(",") == m["migrations"], "migration list differs"
 print("restored row counts and migrations match the backup")
 PY
 echo "SELECT path || ' ' || sha256 FROM artefacts;" | psql_db "$NEWDB" | python3 -c '
-import hashlib, os, sys
-root = sys.argv[1]; bad = 0; n = 0
+import hashlib, json, os, sys
+root, manifest = sys.argv[1], json.load(open(sys.argv[2]))
+absent = set(manifest["artefact_rows_without_file"]); bad = 0; n = 0
 for line in sys.stdin.read().splitlines():
-    path, want = line.rsplit(" ", 1); n += 1
-    p = os.path.join(root, path)
+    path, want = line.rsplit(" ", 1)
+    if path in absent:
+        continue            # the file was already gone when the backup was taken
+    n += 1; p = os.path.join(root, path)
     if not os.path.isfile(p) or hashlib.sha256(open(p, "rb").read()).hexdigest() != want:
         bad += 1; print("artefact mismatch:", path, file=sys.stderr)
-print(f"{n} artefact file(s) checked, {bad} mismatch(es)")
-sys.exit(1 if bad else 0)' "$ADIR" || die "artefact files do not match the recorded hashes"
+print(f"{n} artefact file(s) checked, {bad} mismatch(es), {len(absent)} already absent at backup time")
+sys.exit(1 if bad else 0)' "$ADIR" "$WORK/manifest.json" || die "artefact files do not match the recorded hashes"
 echo "RESTORE OK: database '$NEWDB', artefacts in '$ADIR'"

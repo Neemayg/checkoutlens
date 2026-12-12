@@ -23,12 +23,18 @@ $COMPOSE exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$W
 $COMPOSE exec -T api tar -C /artefacts -cf - . > "$WORK/artefacts.tar"
 [ -s "$WORK/db.dump" ] || die "pg_dump produced nothing"
 
+echo "SELECT path FROM artefacts;" | psql_db "$DBNAME" > "$WORK/artefact_paths.txt"
+tar -tf "$WORK/artefacts.tar" | sed 's#^\./##' > "$WORK/tar_files.txt"
 python3 - "$WORK" "$(table_counts "$DBNAME")" "$(migrations "$DBNAME")" <<'PY'
 import hashlib, json, sys, datetime
 work, counts, migs = sys.argv[1], json.loads(sys.argv[2]), sys.argv[3]
+rows = set(open(f"{work}/artefact_paths.txt").read().split())
+files = set(open(f"{work}/tar_files.txt").read().split())
+missing = sorted(rows - files)   # rows whose file was already gone at backup time (expired)
 sha = lambda p: hashlib.sha256(open(f"{work}/{p}", "rb").read()).hexdigest()
 json.dump({"format": 1, "created_utc": datetime.datetime.now(datetime.UTC).isoformat(),
            "table_counts": counts, "migrations": migs.split(","),
+           "artefact_rows_without_file": missing,
            "sha256": {"db.dump": sha("db.dump"), "artefacts.tar": sha("artefacts.tar")}},
           open(f"{work}/manifest.json", "w"), indent=1)
 PY
