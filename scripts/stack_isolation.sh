@@ -83,7 +83,8 @@ listening = []
 for f in ("/proc/net/tcp", "/proc/net/tcp6"):
     for line in open(f).read().splitlines()[1:]:
         cols = line.split()
-        if cols[3] == "0A":
+        # 127.0.0.11 is Docker's embedded DNS resolver in every container, not a worker service.
+        if cols[3] == "0A" and not cols[1].startswith("0B00007F:"):
             listening.append(cols[1])
 assert not listening, f"worker has listening sockets: {listening}"
 from playwright.sync_api import sync_playwright
