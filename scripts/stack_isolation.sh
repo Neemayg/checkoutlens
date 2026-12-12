@@ -75,7 +75,8 @@ try:
 except socket.gaierror:
     print("no-such-host")' | grep -q no-such-host || fail "the API container can resolve the browser"
 echo "PASS the API container has no route to the browser"
-$C exec -T worker python3 - <<'PY' || fail "worker listens on a port, or the control path is not enforced"
+WORKER_CHECK="$(mktemp)"
+$C exec -T worker python3 - >"$WORKER_CHECK" 2>&1 <<'PY' || { sed 's/^/  worker-check: /' "$WORKER_CHECK" | tail -15 >&2; fail "worker listens on a port, or the control path is not enforced"; }
 import os, sys
 sys.path.insert(0, "/repo/worker")
 listening = []
@@ -98,6 +99,7 @@ with sync_playwright() as p:
     b = l.connect_browser(p, ok_ws); b.close()
 print("PASS the worker listens on nothing; the control path is required")
 PY
+cat "$WORKER_CHECK"; rm -f "$WORKER_CHECK"
 
 echo "== browser crash: worker recovery =="
 wait_status() {  # $1 audit id; echoes the terminal status
