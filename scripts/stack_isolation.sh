@@ -76,7 +76,7 @@ except socket.gaierror:
     print("no-such-host")' | grep -q no-such-host || fail "the API container can resolve the browser"
 echo "PASS the API container has no route to the browser"
 WORKER_CHECK="$(mktemp)"
-$C exec -T worker python3 - >"$WORKER_CHECK" 2>&1 <<'PY' || { sed 's/^/  worker-check: /' "$WORKER_CHECK" | tail -15 >&2; fail "worker listens on a port, or the control path is not enforced"; }
+$C exec -T worker python3 - >"$WORKER_CHECK" 2>&1 <<'PY' || { fail "worker check failed: $(tail -8 "$WORKER_CHECK" | tr '\n' ' ' | cut -c1-900)"; }
 import os, sys
 sys.path.insert(0, "/repo/worker")
 listening = []
