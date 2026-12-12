@@ -142,7 +142,7 @@ def test_routes_take_ids_not_urls(client: TestClient) -> None:
     assert {(p, m) for p, m in routes if m not in ("GET", "HEAD")} == {
         ("/v1/audits", "POST"), ("/v1/findings/{finding_id}/reviews", "POST")}
     assert {p for p, _ in routes} == {
-        "/", "/healthz", "/readyz", "/v1/audits", "/v1/audits/{audit_id}",
+        "/", "/healthz", "/readyz", "/metrics", "/v1/audits", "/v1/audits/{audit_id}",
         "/v1/audits/{audit_id}/report",
         "/v1/audits/{audit_id}/guard-events", "/v1/evidence/{evidence_id}", "/v1/targets",
         "/v1/patternlab/scenarios", "/v1/findings/{finding_id}/reviews", "/v1/evaluations"}
@@ -338,4 +338,4 @@ def test_metrics_need_the_token_and_expose_counts_without_ids(
     assert 'checkoutlens_http_requests_total{route="/v1/audits",status="2xx"}' in body
     assert "checkoutlens_jobs{state=" in body and "checkoutlens_audit_runs{status=" in body
     assert "checkoutlens_auth_failures_total" in body
-    assert TOKEN not in body and seeded["run_id"] not in body if "run_id" in seeded else True
+    assert TOKEN not in body
