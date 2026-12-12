@@ -289,3 +289,40 @@ def test_repeated_failed_sign_ins_are_throttled(seeded: dict[str, Any]) -> None:
 def test_correct_sign_ins_never_count_as_failures(seeded: dict[str, Any]) -> None:
     c = TestClient(create_app(DSN, seeded["root"], TOKEN, max_failed_auth=2))
     assert all(c.get("/v1/audits", headers=AUTH).status_code == 200 for _ in range(10))
+
+
+def _fails(c: TestClient, n: int, xff: str | None = None) -> list[int]:
+    h = {"Authorization": "Bearer wrong"}
+    if xff is not None:
+        h["X-Forwarded-For"] = xff
+    return [c.get("/v1/audits", headers=h).status_code for _ in range(n)]
+
+
+def test_spoofed_forwarding_header_does_not_dodge_the_throttle(seeded: dict[str, Any]) -> None:
+    # No trusted proxies: the header is ignored, so rotating it buys nothing.
+    c = TestClient(create_app(DSN, seeded["root"], TOKEN, max_failed_auth=3),
+                   client=("203.0.113.9", 5000))
+    codes = [_fails(c, 1, f"9.9.9.{i}")[0] for i in range(5)]
+    assert codes == [401, 401, 401, 429, 429]
+
+
+def test_trusted_proxy_separates_clients_and_ignores_forged_prefixes(
+        seeded: dict[str, Any]) -> None:
+    c = TestClient(create_app(DSN, seeded["root"], TOKEN, max_failed_auth=2,
+                              trusted_proxies="10.0.0.0/8"), client=("10.0.0.5", 5000))
+    assert _fails(c, 3, "1.1.1.1, 198.51.100.7") == [401, 401, 429]
+    # The attacker rotates the forged part; same real client, still locked out.
+    assert _fails(c, 1, "2.2.2.2, 198.51.100.7") == [429]
+    # A different real client behind the same proxy is not affected.
+    assert _fails(c, 1, "198.51.100.8") == [401]
+    assert c.get("/v1/audits", headers={**AUTH, "X-Forwarded-For": "198.51.100.9"}
+                 ).status_code == 200
+
+
+def test_throttle_memory_is_bounded_and_errors_stay_generic(seeded: dict[str, Any]) -> None:
+    c = TestClient(create_app(DSN, seeded["root"], TOKEN, trusted_proxies="10.0.0.0/8"),
+                   client=("10.0.0.5", 5000))
+    for i in range(1500):
+        r = c.get("/v1/audits", headers={"Authorization": "Bearer x",
+                                         "X-Forwarded-For": f"20.{i // 250}.{i % 250}.1"})
+        assert r.status_code == 401 and r.json() == {"detail": "missing or invalid token"}

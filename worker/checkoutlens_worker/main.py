@@ -96,19 +96,38 @@ def _spec(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job) -> dict[st
                        "capture_patterns": list(tgt[3]), "enabled": tgt[4]}}
 
 
-def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job) -> str:
-    """Run one claimed job to an outcome. Returns a short outcome label."""
+# The browser child needs no database or sign-in secret: it writes a result file and the
+# worker commits it. Leaving these out means a compromised page cannot read them from its
+# own environment.
+CHILD_ENV_DENY = ("DATABASE_URL", "CL_ADMIN_TOKEN", "POSTGRES_PASSWORD", "POSTGRES_USER")
+
+
+def child_env(env: dict[str, str] | None = None) -> dict[str, str]:
+    src = os.environ if env is None else env
+    return {k: v for k, v in src.items() if k not in CHILD_ENV_DENY}
+
+
+def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job,
+            info: dict[str, str] | None = None) -> str:
+    """Run one claimed job to an outcome. Returns a short outcome label.
+
+    `info["category"]` is set to a fixed error category (never free text) for the log.
+    """
+    cat = info if info is not None else {}
     with tempfile.TemporaryDirectory(prefix="cl-run-") as tmp:
         spec_path, out_path = Path(tmp) / "spec.json", Path(tmp) / "result.json"
         try:
             spec_path.write_text(json.dumps(_spec(conn, cfg, job)))
         except FileNotFoundError as e:
+            cat["category"] = "journey_not_found"
             return queue.fail(conn, job, cfg.owner, f"journey not found: {e.filename}", False)
         except LookupError as e:
+            cat["category"] = "scenario_unavailable"
             return queue.fail(conn, job, cfg.owner, f"scenario not available: {e}", False)
         child = subprocess.Popen([sys.executable, "-m", "checkoutlens_worker.execute",
                                   "--spec", str(spec_path), "--out", str(out_path)],
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                 env=child_env())
         started = time.monotonic()
         next_beat = started + cfg.heartbeat_s
         while child.poll() is None:
@@ -117,6 +136,7 @@ def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job) -> str:
                 child.kill()
                 child.wait()
                 cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
+                cat["category"] = "timeout"
                 return queue.fail(conn, job, cfg.owner, "timeout", retryable=False)
             if now >= next_beat:
                 next_beat = now + cfg.heartbeat_s
@@ -124,6 +144,7 @@ def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job) -> str:
                     child.kill()
                     child.wait()
                     cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
+                    cat["category"] = "lease_lost"
                     return "lease_lost"
             time.sleep(0.2)
         err = (child.stderr.read() if child.stderr else "").strip()[-300:]
@@ -133,13 +154,30 @@ def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job) -> str:
                 return "committed"
             cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
             if child.returncode == EXIT_DENIED:
+                cat["category"] = "access_denied"
                 return queue.fail(conn, job, cfg.owner, "access_denied", retryable=False)
+            cat["category"] = "infrastructure" if child.returncode == EXIT_INFRA else "runner_crash"
             reason = f"infrastructure error: {err}" if child.returncode == EXIT_INFRA else \
                 f"runner crashed (exit {child.returncode}): {err}"
             return queue.fail(conn, job, cfg.owner, reason[:500], retryable=True)
         except queue.LeaseLost:
             cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
+            cat["category"] = "lease_lost"
             return "lease_lost"
+
+
+def log_job(job: queue.Job, outcome: str, category: str | None, started: float) -> str:
+    """One JSON line per finished attempt. Fixed fields only: IDs, counts, a category.
+
+    No error text (it can carry URLs or page content), no paths, no tokens, no DSN.
+    """
+    line = json.dumps({
+        "event": "job", "job_id": str(job.id), "run_id": str(job.run_id),
+        "target": job.target_id, "attempt": job.attempt, "max_attempts": job.max_attempts,
+        "status": outcome, "will_retry": outcome == "queued",
+        "error_category": category, "ms": round((time.monotonic() - started) * 1000, 1)})
+    print(line, flush=True)
+    return line
 
 
 def serve(cfg: Config, once: bool = False, idle_s: float = 1.0) -> None:
@@ -153,8 +191,14 @@ def serve(cfg: Config, once: bool = False, idle_s: float = 1.0) -> None:
                     return
                 time.sleep(idle_s)
                 continue
-            outcome = run_job(conn, cfg, job)
-            print(f"job {job.id} attempt {job.attempt}: {outcome}", flush=True)
+            started = time.monotonic()
+            info: dict[str, str] = {}
+            try:
+                outcome = run_job(conn, cfg, job, info)
+            except Exception:
+                log_job(job, "crashed", "worker_exception", started)
+                raise
+            log_job(job, outcome, info.get("category"), started)
             if once:
                 return
 

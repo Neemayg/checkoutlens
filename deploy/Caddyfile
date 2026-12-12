@@ -1,0 +1,27 @@
+# Edge for a CheckoutLens deployment. Not executed; see docs/deployment.md.
+# Caddy obtains and renews the certificate for {$CL_EDGE_HOST} automatically.
+{$CL_EDGE_HOST} {
+	# Do not believe any client-supplied forwarding header: Caddy replaces X-Forwarded-For
+	# with the real peer address because no trusted_proxies are configured.
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	request_body {
+		max_size 1MB
+	}
+	reverse_proxy api:8080 {
+		health_uri /healthz
+		health_interval 10s
+	}
+	log {
+		output stdout
+		format json
+		# Never log the Authorization header or cookies.
+		format filter {
+			request delete headers>Authorization
+			request delete headers>Cookie
+		}
+	}
+}

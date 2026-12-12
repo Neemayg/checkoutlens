@@ -73,5 +73,11 @@ jobs:
     needs: python
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+      - name: Deployment config parses and wires the edge (checked, never started)
+        env:
+          POSTGRES_PASSWORD: ci-placeholder-not-a-secret
+          CL_ADMIN_TOKEN: ci-placeholder-not-a-secret-0123456789
+          CL_EDGE_HOST: example.invalid
+        run: bash scripts/check_deploy_config.sh
       - name: Full local stack, one audit end to end (API, worker, proxy, PatternLab, Postgres)
         run: bash scripts/stack_smoke.sh

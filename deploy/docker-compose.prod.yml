@@ -1,0 +1,60 @@
+# DEPLOYMENT CONFIGURATION: written and reviewed, NOT executed. Do not run this without the
+# owner's explicit approval (status log: "Live deployment: HELD").
+#
+# Use alongside the base and stack files, which supply the proxy, db, migrate, patternlab,
+# api and worker services:
+#   docker compose -f docker-compose.yml -f docker-compose.stack.yml \
+#       -f deploy/docker-compose.prod.yml --profile stack --profile edge up -d --build --wait
+#
+# What this adds or changes versus the local stack:
+#   - `edge` (Caddy): the only service that publishes ports; terminates TLS, strips any
+#     client-supplied X-Forwarded-For, adds the real address, forwards only to the API.
+#   - the API stays reachable from outside only through `edge`. The stack file's
+#     127.0.0.1:8080 publish remains (loopback only, for operator checks on the host).
+#   - the API trusts forwarded addresses only from the edge network (CL_TRUSTED_PROXIES).
+#   - the worker/browser still sits behind the Smokescreen *dev* profile: only PatternLab is
+#     reachable. Third-party targets stay disabled; this file does not change that.
+services:
+  edge:
+    profiles: ["edge"]
+    image: caddy:2.8-alpine
+    depends_on:
+      api: {condition: service_healthy}
+    environment:
+      CL_EDGE_HOST: ${CL_EDGE_HOST:?Set CL_EDGE_HOST to the public hostname}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    ports:
+      - "80:80"
+      - "443:443"
+    read_only: true
+    tmpfs: [/tmp, /config]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    networks:
+      edge_net:
+        ipv4_address: 172.30.10.2
+
+  api:
+    environment:
+      CL_TRUSTED_PROXIES: 172.30.10.2/32
+    networks: [edge_net]          # merged with the stack file's app_net and web_net
+    restart: unless-stopped
+
+  worker:
+    restart: unless-stopped
+
+  db:
+    restart: unless-stopped
+
+networks:
+  # Carries edge <-> API only. Pinned subnet so the API can trust exactly one address.
+  edge_net:
+    ipam:
+      config: [{subnet: 172.30.10.0/24}]
+
+volumes:
+  caddy_data: {}

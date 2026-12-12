@@ -1,0 +1,39 @@
+# Environment configuration reference
+
+Every variable the code or the Compose files read. **Secret** values must never be committed, logged or put in examples; the examples below use placeholders only. Generate real values on the machine that needs them.
+
+| Variable | Used by | Purpose | Required | Default | Class |
+|---|---|---|---|---|---|
+| `POSTGRES_USER` | db, migrate, API/worker DSN | Database role name | No | `checkoutlens` | Non-secret |
+| `POSTGRES_DB` | same | Database name | No | `checkoutlens` | Non-secret |
+| `POSTGRES_PASSWORD` | same | Database password | **Yes** (Compose refuses to start without it) | none | **Secret** |
+| `DATABASE_URL` | API, worker, eval CLI | Connection string. Built by Compose from the three above; set by hand only outside Compose | **Yes** | none | **Secret** (contains the password) |
+| `CL_ADMIN_TOKEN` | API | Bearer token for every `/v1` route and the dashboard sign-in. The API refuses to start if shorter than 32 characters | **Yes** | none | **Secret** |
+| `CL_TRUSTED_PROXIES` | API | Comma-separated IPs/CIDRs of reverse proxies whose `X-Forwarded-For` is believed, for sign-in throttling. Empty means the header is never read. A bad entry stops start-up | No | empty | Non-secret |
+| `CL_ARTEFACT_ROOT` | API (read-only), worker (write) | Directory holding evidence artefacts | No | `artefacts` (Compose: `/artefacts`) | Non-secret (the contents are private) |
+| `CL_JOURNEYS_DIR` | worker | Directory of journey definitions | No | `journeys` | Non-secret |
+| `CL_PROXY_SERVER` | worker | URL of the egress proxy the browser must use | Yes in Compose (`http://proxy:4750`) | empty | Non-secret |
+| `CL_PROFILE` | worker | `dev` (PatternLab only), `production` (nothing allowed until a target is reviewed), `test` | No | `production` | Non-secret |
+| `CL_LEASE_S` | worker | Seconds a job lease lasts before another worker may take it | No | queue default | Non-secret |
+| `CL_HEARTBEAT_S` | worker | Seconds between lease heartbeats; keep well below `CL_LEASE_S` | No | queue default | Non-secret |
+| `CL_RUN_TIMEOUT_S` | worker | Hard limit for one browser run | No | `720` | Non-secret |
+| `PATTERNLAB_PROFILE` | PatternLab | `dev` or `production` (the production profile hides dev-only scenarios) | No | `production` | Non-secret |
+| `PATTERNLAB_GST_MODE` | PatternLab | `inclusive` or exclusive tax display of the demo store | No | `inclusive` | Non-secret |
+| `CL_TRUSTED_HOSTNAME`, `CL_EDGE_HOST` | deployment files only | Public hostname for TLS (see `deploy/`) | For deployment | none | Non-secret |
+| `CHECKOUTLENS_ALLOW_HELDOUT` | eval CLI only | `1` lets the evaluation harness load held-out scenarios. Never set it for the API, worker or CI | No | unset | Non-secret, **restricted** |
+| `CL_TEST_FAULT`, `CL_UPDATE_GOLDEN` | tests only | Fault injection and golden-file refresh. Ignored unless the profile is `test` or a test run | No | unset | Non-secret, tests only |
+
+## Rules
+- Real values live in `.env` (local) or the host's secret store (deployment). `.env` is git-ignored; the hygiene check and the secret scan in CI fail on committed credentials.
+- The browser child process does **not** receive `DATABASE_URL`, `CL_ADMIN_TOKEN` or the Postgres credentials (`child_env` in `worker/checkoutlens_worker/main.py`).
+- Generate the token with `python3 -c "import secrets; print(secrets.token_urlsafe(36))"` and the database password the same way.
+- Rotating `CL_ADMIN_TOKEN`: change it, restart the API, sign in again. Nothing else stores it.
+
+## Example (placeholders only)
+```
+POSTGRES_USER=checkoutlens
+POSTGRES_DB=checkoutlens
+POSTGRES_PASSWORD=<generate-your-own>
+CL_ADMIN_TOKEN=<generate-your-own-32+-chars>
+CL_TRUSTED_PROXIES=172.30.10.0/24      # deployment only: the reverse proxy's network
+```

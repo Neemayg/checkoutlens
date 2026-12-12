@@ -41,6 +41,7 @@ from checkoutlens_worker import queue
 from checkoutlens_worker.scenario_ids import SCENARIO_JOURNEY_ID
 
 from . import report as rpt
+from .clientip import client_key, parse_trusted
 
 MIN_TOKEN_LEN = 32
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -99,7 +100,8 @@ AUTH_WINDOW_S = 60
 
 
 def create_app(dsn: str | None = None, artefact_root: Path | None = None,
-               admin_token: str | None = None, max_failed_auth: int = 20) -> FastAPI:
+               admin_token: str | None = None, max_failed_auth: int = 20,
+               trusted_proxies: str | None = None) -> FastAPI:
     dsn = dsn if dsn is not None else os.environ.get("DATABASE_URL", "")
     root = (artefact_root or Path(os.environ.get("CL_ARTEFACT_ROOT", "artefacts"))).resolve()
     token = admin_token if admin_token is not None else os.environ.get("CL_ADMIN_TOKEN", "")
@@ -108,6 +110,10 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     if not dsn:
         raise RuntimeError("DATABASE_URL must be set")
     expected = token.encode()
+    # Forwarded client addresses are believed only from these proxies (default: none).
+    # A bad value stops start-up rather than silently trusting nothing or everything.
+    trusted = parse_trusted(trusted_proxies if trusted_proxies is not None
+                            else os.environ.get("CL_TRUSTED_PROXIES", ""))
 
     app = FastAPI(title="CheckoutLens API", version=rpt.REPORT_VERSION,
                   docs_url=None, redoc_url=None, openapi_url=None)
@@ -134,10 +140,11 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
 
     def auth(request: Request) -> None:
         # Failed sign-ins are counted per client address. After `max_failed_auth` in the
-        # window the client is told to wait, even if its next guess is right. Behind a
-        # reverse proxy every client may share one address, so the proxy must pass the
-        # real address on before this is relied on in a deployment.
-        who = request.client.host if request.client else "unknown"
+        # window the client is told to wait, even if its next guess is right. The address
+        # is the TCP peer unless that peer is a trusted proxy (CL_TRUSTED_PROXIES); only
+        # then is X-Forwarded-For read, from the right, so a spoofed prefix is ignored.
+        who = client_key(request.client.host if request.client else None,
+                         request.headers.get("x-forwarded-for"), trusted)
         now = time.monotonic()
         recent = failures.get(who)
         if recent is not None:
