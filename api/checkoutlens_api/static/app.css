@@ -34,6 +34,8 @@ p { margin: 0 0 .75rem; max-width: 72ch; }
 a { color: var(--ink); text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--observed); outline-offset: 2px; }
 
+.skip { position: absolute; left: -999px; top: 0; background: #fff; color: var(--ink); padding: .5rem 1rem; z-index: 20; }
+.skip:focus { left: 0; }
 .bar {
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
   padding: .75rem 1.5rem; background: var(--ink); color: #fff;

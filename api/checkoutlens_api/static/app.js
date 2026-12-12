@@ -485,9 +485,12 @@ function reviewForm(f) {
     h("h3", { style: null }, "History"), history);
 }
 
+let drawerOpener = null;
+
 async function openDrawer(f) {
   releaseBlobs();
-  const close = h("button", { type: "button", class: "secondary", onclick: closeDrawer }, "Close");
+  drawerOpener = document.activeElement;
+  const close = h("button", { type: "button", class: "secondary", onclick: () => closeDrawer(true) }, "Close");
   const slips = h("div", {}, h("p", { class: "small" }, "Loading evidence…"));
   drawer.replaceChildren(...present([
     h("div", { class: "drawer-head" }, h("h2", { style: null }, f.title), close),
@@ -505,13 +508,20 @@ function releaseBlobs() {
   blobUrls = [];
 }
 
-function closeDrawer() {
+// restoreFocus: when the person closes the drawer, put them back where they were.
+function closeDrawer(restoreFocus = false) {
+  const was = !drawer.hidden;
   releaseBlobs();
   drawer.hidden = true;
   drawer.replaceChildren();
+  if (restoreFocus === true && was) {
+    if (drawerOpener && drawerOpener.isConnected) drawerOpener.focus(); else main.focus();
+  }
+  drawerOpener = null;
 }
 
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !drawer.hidden) closeDrawer(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !drawer.hidden) closeDrawer(true); });
+document.getElementById("skip").addEventListener("click", (e) => { e.preventDefault(); main.focus(); });
 
 // ---------- routing ----------
 

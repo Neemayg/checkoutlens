@@ -326,3 +326,16 @@ def test_throttle_memory_is_bounded_and_errors_stay_generic(seeded: dict[str, An
         r = c.get("/v1/audits", headers={"Authorization": "Bearer x",
                                          "X-Forwarded-For": f"20.{i // 250}.{i % 250}.1"})
         assert r.status_code == 401 and r.json() == {"detail": "missing or invalid token"}
+
+
+def test_metrics_need_the_token_and_expose_counts_without_ids(
+        client: TestClient, seeded: dict[str, Any]) -> None:
+    assert client.get("/metrics").status_code == 401
+    client.get("/v1/audits", headers=AUTH)
+    r = client.get("/metrics", headers=AUTH)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+    body = r.text
+    assert 'checkoutlens_http_requests_total{route="/v1/audits",status="2xx"}' in body
+    assert "checkoutlens_jobs{state=" in body and "checkoutlens_audit_runs{status=" in body
+    assert "checkoutlens_auth_failures_total" in body
+    assert TOKEN not in body and seeded["run_id"] not in body if "run_id" in seeded else True

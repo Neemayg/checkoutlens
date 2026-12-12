@@ -42,6 +42,7 @@ from checkoutlens_worker.scenario_ids import SCENARIO_JOURNEY_ID
 
 from . import report as rpt
 from .clientip import client_key, parse_trusted
+from .metrics import Metrics
 
 MIN_TOKEN_LEN = 32
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -99,6 +100,10 @@ def log_request(request: Request, rid: str, status: int, started: float) -> None
 AUTH_WINDOW_S = 60
 
 
+def _route_of(request: Request) -> str:
+    return str(getattr(request.scope.get("route"), "path", "unmatched"))
+
+
 def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                admin_token: str | None = None, max_failed_auth: int = 20,
                trusted_proxies: str | None = None) -> FastAPI:
@@ -115,6 +120,7 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     trusted = parse_trusted(trusted_proxies if trusted_proxies is not None
                             else os.environ.get("CL_TRUSTED_PROXIES", ""))
 
+    metrics = Metrics()
     app = FastAPI(title="CheckoutLens API", version=rpt.REPORT_VERSION,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -126,8 +132,10 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
             resp: Response = await call_next(request)
         except Exception:
             log_request(request, rid, 500, started)
+            metrics.observe(_route_of(request), 500, time.monotonic() - started)
             raise
         log_request(request, rid, resp.status_code, started)
+        metrics.observe(_route_of(request), resp.status_code, time.monotonic() - started)
         resp.headers["X-Request-ID"] = rid
         is_ui = request.url.path == "/ui" or request.url.path.startswith("/ui/")
         for k, v in SECURITY_HEADERS.items():
@@ -151,6 +159,7 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
             while recent and now - recent[0] > AUTH_WINDOW_S:
                 recent.popleft()
             if len(recent) >= max_failed_auth:
+                metrics.throttled += 1
                 raise HTTPException(429, "too many failed sign-ins; wait and try again",
                                     headers={"Retry-After": str(AUTH_WINDOW_S)})
         h = request.headers.get("authorization", "")
@@ -159,6 +168,7 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
             if len(failures) >= 1000 and who not in failures:
                 failures.pop(next(iter(failures)))      # bounded memory
             failures.setdefault(who, deque()).append(now)
+            metrics.auth_failures += 1
             raise HTTPException(401, "missing or invalid token",
                                 headers={"WWW-Authenticate": "Bearer"})
 
@@ -184,6 +194,23 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/metrics", dependencies=guarded)
+    def metrics_endpoint(conn: Conn) -> Response:
+        """Prometheus text format. Same bearer token as the rest of the API."""
+        cur = conn.cursor()
+        jobs = dict(cur.execute("SELECT state, count(*) FROM jobs GROUP BY state").fetchall())
+        runs = dict(cur.execute(
+            "SELECT status, count(*) FROM audit_runs GROUP BY status").fetchall())
+        row = cur.execute("SELECT EXTRACT(EPOCH FROM now() - min(created_at)) FROM jobs "
+                          "WHERE state = 'queued'").fetchone()
+        expired = cur.execute("SELECT count(*) FROM jobs WHERE state = 'leased' "
+                              "AND lease_until < now()").fetchone()
+        text = metrics.render({str(k): int(v) for k, v in jobs.items()},
+                              {str(k): int(v) for k, v in runs.items()},
+                              float(row[0]) if row and row[0] is not None else None,
+                              int(expired[0]) if expired else 0)
+        return Response(text, media_type="text/plain; version=0.0.4")
 
     @app.get("/readyz")
     def readyz() -> JSONResponse:
