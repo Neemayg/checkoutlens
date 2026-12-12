@@ -121,8 +121,12 @@ W0=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q worker)")
 B0=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q browser)")
 CRASH=$(queue_audit smoke-crash-1) || fail "queue crash audit"
 sleep 4
-docker kill "$($C ps -q browser)" >/dev/null || fail "could not kill the browser container"
-echo "killed the browser container mid-audit ($CRASH)"
+# `docker kill` counts as a deliberate stop and suppresses the restart policy, so it would not
+# test recovery. Kill the container's main process from the host instead, as an OOM kill would.
+BPID="$(docker inspect -f '{{.State.Pid}}' "$($C ps -q browser)")"
+[ "${BPID:-0}" -gt 1 ] || fail "could not find the browser container's main process"
+sudo kill -9 "$BPID" || fail "could not kill the browser process"
+echo "killed the browser's main process mid-audit ($CRASH)"
 for _ in $(seq 1 30); do
   [ "$(docker inspect -f '{{.State.Running}}' "$($C ps -q browser)" 2>/dev/null)" = true ] && break
   sleep 2
