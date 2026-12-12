@@ -142,7 +142,8 @@ def test_routes_take_ids_not_urls(client: TestClient) -> None:
     assert {(p, m) for p, m in routes if m not in ("GET", "HEAD")} == {
         ("/v1/audits", "POST"), ("/v1/findings/{finding_id}/reviews", "POST")}
     assert {p for p, _ in routes} == {
-        "/", "/healthz", "/v1/audits", "/v1/audits/{audit_id}", "/v1/audits/{audit_id}/report",
+        "/", "/healthz", "/readyz", "/v1/audits", "/v1/audits/{audit_id}",
+        "/v1/audits/{audit_id}/report",
         "/v1/audits/{audit_id}/guard-events", "/v1/evidence/{evidence_id}", "/v1/targets",
         "/v1/patternlab/scenarios", "/v1/findings/{finding_id}/reviews", "/v1/evaluations"}
     r = client.post("/v1/audits", headers={**AUTH, "Idempotency-Key": "k" * 16},
@@ -242,3 +243,33 @@ def test_only_crop_evidence_has_an_image(client: TestClient, seeded: dict[str, A
     assert client.get(f"/v1/evidence/{seeded['dom_id']}", headers=AUTH).status_code == 404
     assert client.get("/v1/evidence/999999", headers=AUTH).status_code == 404
     assert client.get("/v1/evidence/abc", headers=AUTH).status_code == 422
+
+
+def test_readyz_reports_the_database_and_hides_why(client: TestClient,
+                                                   seeded: dict[str, Any]) -> None:
+    assert client.get("/readyz").json() == {"status": "ready"}
+    down = TestClient(create_app("postgresql://nobody@127.0.0.1:1/none", seeded["root"], TOKEN))
+    r = down.get("/readyz")
+    assert r.status_code == 503 and r.json() == {"status": "unavailable"}
+
+
+def test_requests_are_logged_without_secrets_or_ids(client: TestClient,
+                                                    seeded: dict[str, Any]) -> None:
+    import io
+    import logging
+
+    stream = io.StringIO()
+    handler = logging.StreamHandler(stream)
+    logger = logging.getLogger("checkoutlens.api")
+    logger.addHandler(handler)
+    try:
+        rid = seeded["run_id"]
+        r = client.get(f"/v1/audits/{rid}?secret=abc", headers=AUTH)
+        client.get("/v1/audits", headers={"Authorization": "Bearer wrong-token-value"})
+    finally:
+        logger.removeHandler(handler)
+    out = stream.getvalue()
+    assert r.headers["X-Request-ID"] and f"{rid}" not in out
+    assert "/v1/audits/{audit_id}" in out and "401" in out
+    assert TOKEN.split(" ", 1)[-1] not in out and "wrong-token-value" not in out
+    assert "secret=abc" not in out

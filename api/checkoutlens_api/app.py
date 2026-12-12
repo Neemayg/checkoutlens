@@ -18,7 +18,10 @@ Rules:
 
 import hashlib
 import hmac
+import json
+import logging
 import os
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
@@ -71,6 +74,26 @@ class ReviewRequest(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
+log = logging.getLogger("checkoutlens.api")
+if not log.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(message)s"))
+    log.addHandler(_h)
+    log.setLevel(logging.INFO)
+    log.propagate = False
+
+
+def log_request(request: Request, rid: str, status: int, started: float) -> None:
+    """One JSON line per request. Only the method, the route template (never the real
+    path, which holds IDs), the status and the timing: no headers, query string, body or
+    token ever reach the log."""
+    route = request.scope.get("route")
+    log.info(json.dumps({
+        "event": "request", "id": rid, "method": request.method,
+        "route": getattr(route, "path", "unmatched"), "status": status,
+        "ms": round((time.monotonic() - started) * 1000, 1)}))
+
+
 def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                admin_token: str | None = None) -> FastAPI:
     dsn = dsn if dsn is not None else os.environ.get("DATABASE_URL", "")
@@ -87,7 +110,15 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
 
     @app.middleware("http")
     async def headers(request: Request, call_next: Callable[[Request], Any]) -> Response:
-        resp: Response = await call_next(request)
+        rid = uuid.uuid4().hex[:16]
+        started = time.monotonic()
+        try:
+            resp: Response = await call_next(request)
+        except Exception:
+            log_request(request, rid, 500, started)
+            raise
+        log_request(request, rid, resp.status_code, started)
+        resp.headers["X-Request-ID"] = rid
         is_ui = request.url.path == "/ui" or request.url.path.startswith("/ui/")
         for k, v in SECURITY_HEADERS.items():
             if k == "Content-Security-Policy" and is_ui:
@@ -124,6 +155,17 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/readyz")
+    def readyz() -> JSONResponse:
+        """Ready only if the database answers. The body never says why it failed."""
+        try:
+            with psycopg.connect(dsn, connect_timeout=3) as conn:
+                conn.execute("SELECT 1")
+        except Exception:
+            log.warning("readyz: database unavailable")
+            return JSONResponse({"status": "unavailable"}, status_code=503)
+        return JSONResponse({"status": "ready"})
 
     @app.get("/")
     def home() -> RedirectResponse:
