@@ -81,7 +81,7 @@ services:
     # No ports: nothing is published. No volumes, no database, no API credentials.
     # Default capabilities are kept because Chromium's sandbox needs them; isolation is the
     # network: runner_net (proxy, PatternLab) and ctl_net (the worker) only.
-    restart: unless-stopped
+    restart: always
     networks: [runner_net, ctl_net]
 
   worker:

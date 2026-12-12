@@ -127,7 +127,9 @@ for _ in $(seq 1 30); do
   [ "$(docker inspect -f '{{.State.Running}}' "$($C ps -q browser)" 2>/dev/null)" = true ] && break
   sleep 2
 done
-[ "$(docker inspect -f '{{.State.Running}}' "$($C ps -q browser)")" = true ] || fail "the browser container did not restart"
+BID="$($C ps -aq browser | head -1)"
+[ "$(docker inspect -f '{{.State.Running}}' "$BID" 2>/dev/null)" = true ] \
+  || fail "the browser container did not restart ($(docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}} policy={{.HostConfig.RestartPolicy.Name}} restarts={{.RestartCount}}' "$BID" 2>&1))"
 B1=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q browser)")
 [ "$B0" != "$B1" ] || fail "the browser container was not actually restarted"
 S=$(wait_status "$CRASH")
