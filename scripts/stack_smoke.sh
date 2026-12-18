@@ -87,6 +87,9 @@ for f in observed:
     assert f["evidence"], f'finding without evidence: {f["pattern"]}'
 print(f'PASS report: {len(observed)} observed finding(s), evidence on each, 0 guard events')
 PY
+echo "== seed_demo.py against the live stack =="
+python3 scripts/seed_demo.py "$API" || fail "seed_demo.py failed"
+echo "PASS seed_demo.py ran real audits"
 # shellcheck source=scripts/stack_isolation.sh
 source "$(dirname "$0")/stack_isolation.sh"
 # shellcheck source=scripts/stack_backup_test.sh
