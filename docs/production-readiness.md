@@ -18,6 +18,7 @@ deployment, and only after the deployment-time items below. Not live. Going live
 | Backup | encrypted backup, restore into a new database with row-count, migration and artefact-hash checks; refuses live overwrite, wrong passphrase, damaged file |
 | Dependencies | pip-audit over all pinned requirements: clean on first run |
 | Accessibility | automated structure, contrast, keyboard, focus checks |
+| Demo seeding | `scripts/seed_demo.py` runs real audits against the live CI stack (run `f31724e`, all 6 jobs green) |
 | Secrets in the repo | gitleaks and a repository hygiene scan |
 
 ## Not verified
@@ -27,7 +28,7 @@ deployment, and only after the deployment-time items below. Not live. Going live
 - Screen-reader use; backups on production-sized data; scheduled or off-site backups.
 - More than one API replica (throttle is per process), more than one operator (single shared token).
 - Metrics scraping and alerting (endpoint and suggested rules exist; nothing wired).
-- `scripts/seed_demo.py`; the demo video; the official Gazette text and the CCPA orders themselves.
+- The demo video; the official Gazette text and the CCPA orders themselves.
 
 ## Before going live (owner actions and approval)
 1. Approve a hosting target and a domain; supply real secrets through the secret store, not `.env` in git.
