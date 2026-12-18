@@ -1,0 +1,42 @@
+# Production-readiness assessment
+
+Date: 18 Dec 2026. Commit assessed: `a187381` (CI green, all 6 jobs). Written from what actually
+ran. "Not verified" means exactly that.
+
+**Verdict: feature complete; production ready only for a single-operator, single-replica
+deployment, and only after the deployment-time items below. Not live. Going live is the owner's decision.**
+
+## Verified by running (CI)
+| Area | Evidence |
+|---|---|
+| Detectors and evaluation | dev sweep 0 FP / 0 FN on 7 patterns; held-out A and B recorded. Same author wrote store and detectors, so this is not real-world accuracy |
+| G3 egress and guards | docker-g0 / docker-g3 jobs; Smokescreen allow-list; payments simulated; held-out sets isolated |
+| Full stack, real audit | docker-stack: audit through the remote browser reaches `committed`, report has evidence, 0 guard events |
+| Browser isolation | browser cannot reach db, migrate, API, worker, or the internet; no secrets in its environment; control path required; nothing published |
+| Crash recovery | browser killed mid-audit: restarts, worker untouched, interrupted audit ends in a terminal state, next audit succeeds |
+| Auth and abuse | token required, throttling, trusted-proxy handling with spoofing tests |
+| Backup | encrypted backup, restore into a new database with row-count, migration and artefact-hash checks; refuses live overwrite, wrong passphrase, damaged file |
+| Dependencies | pip-audit over all pinned requirements: clean on first run |
+| Accessibility | automated structure, contrast, keyboard, focus checks |
+| Secrets in the repo | gitleaks and a repository hygiene scan |
+
+## Not verified
+- TLS, Caddy header handling and the real proxy chain (config is rendered and checked, never started).
+- Any behaviour on a real website; third-party auditing is disabled and stays so.
+- Container image vulnerabilities (no scanner); the Caddy image is not pinned by digest.
+- Screen-reader use; backups on production-sized data; scheduled or off-site backups.
+- More than one API replica (throttle is per process), more than one operator (single shared token).
+- Metrics scraping and alerting (endpoint and suggested rules exist; nothing wired).
+- `scripts/seed_demo.py`; the demo video; the official Gazette text and the CCPA orders themselves.
+
+## Before going live (owner actions and approval)
+1. Approve a hosting target and a domain; supply real secrets through the secret store, not `.env` in git.
+2. Pin the Caddy image digest and add an image scan.
+3. Start the deployment overlay once on a staging host and run `scripts/check_deploy_config.sh` plus a real audit through the edge.
+4. Schedule `scripts/backup.sh`, copy backups off the host, do one restore drill.
+5. Wire `/metrics` to a scraper and set the alerts in `docs/observability.md`.
+6. Decide on per-user accounts if more than one person will operate it.
+
+## Standing limits
+CheckoutLens reports observed patterns that need review. It does not claim a company broke the law
+and is not legal advice or a regulator certification.
