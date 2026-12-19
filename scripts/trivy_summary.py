@@ -31,13 +31,13 @@ def main(argv: list[str]) -> int:
             for v in res.get("Vulnerabilities") or []:
                 if v["VulnerabilityID"] in ok:
                     continue
-                bad.append(f"{rep.stem}:{v['PkgName']} {v['InstalledVersion']} "
+                bad.append(f"{rep.stem}:{v['PkgName']}@{res.get('Target', '?')} {v['InstalledVersion']} "
                            f"{v['VulnerabilityID']} {v['Severity']} fix={v.get('FixedVersion')}")
     for line in bad:
         print(line)
     if bad:
         # Compact: one entry per image and package, so the annotation holds all of them.
-        short = sorted({f"{b.split()[0]}->{b.split()[-1][4:]}" for b in bad})
+        short = sorted({f"{b.split()[0]}->{b.split()[-1][4:]}" for b in bad if b.startswith("api:")})
         print("::error title=image scan::" + " | ".join(short)[:1400])
         return 1
     print("no fixable HIGH/CRITICAL vulnerabilities in any image")
