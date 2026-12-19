@@ -42,3 +42,22 @@ deployment, and only after the deployment-time items below. Not live. Going live
 ## Standing limits
 CheckoutLens reports observed patterns that need review. It does not claim a company broke the law
 and is not legal advice or a regulator certification.
+
+
+## Update 20 Dec 2026: after the AI-assisted independent review
+
+Full detail: `docs/independent-review.md` (three AI agents, not human or third-party auditors; not a
+completed security audit). Verified in CI at `b5e5fe7` (7/7 jobs, including the integrated stack):
+
+| Area | State |
+|---|---|
+| Request guard follows redirects hop by hop, WebSockets neutralised (A) | Verified |
+| Browser container: read-only root, no capabilities, no-new-privileges, resource limits (B) | Verified |
+| **Chromium sandbox** | **Not enabled, unresolved** (needs Playwright's seccomp profile); `docs/browser-sandbox.md` |
+| Worker has no repository mount; image carries only runtime assets (C) | Verified |
+| Separate migrator / API / worker / backup database roles; backup and restore under those roles (D) | Verified |
+| Held-out stores served only with the explicit switch (F) | Tested in CI at `d6afacb` (see status log) |
+| Hash-locked, reproducible builds (E) | **Not done**: tooling added, no locks generated; owner step in `docs/reproducible-builds.md` |
+| Open review findings | 22 of 41 (listed in the report) |
+
+The verdict above is unchanged: not live, single operator, and not hash-locked.
