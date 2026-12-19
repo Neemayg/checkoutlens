@@ -10,6 +10,7 @@ is a failure in CI and a skip elsewhere.
 
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import uuid
@@ -26,8 +27,8 @@ IN_CI = os.environ.get("CI") == "true"
 if not IN_CI and (not DSN or shutil.which("psql") is None):
     pytest.skip("needs DATABASE_URL and psql (runs in CI)", allow_module_level=True)
 
-PW = {"cl_migrator": "migrator-pass-aaaaaaaa", "cl_api": "api-pass-bbbbbbbbbbbb",
-      "cl_worker": "worker-pass-cccccccccc"}
+# Throwaway credentials for a scratch database, generated per run (nothing is committed).
+PW = {role: secrets.token_hex(16) for role in ("cl_migrator", "cl_api", "cl_worker")}
 U = urlsplit(DSN)
 
 # Table -> {role: privileges}. Every table in the schema must appear here.
