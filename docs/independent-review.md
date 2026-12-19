@@ -20,10 +20,10 @@ Reviewer reports: `/home/claude/review/{sec,det,rel}.md` in the development work
 |---|---|---|---|---|
 | Critical | 0 | - | - | - |
 | High | 3 | 3 | 0 | 0 |
-| Medium and Low | 38 | 12 | 3 | 22 (plus SEC-14 awaiting CI) |
+| Medium and Low | 38 | 13 | 3 | 22 |
 
-Of the 41 findings: **15 are fixed and verified in CI** (SEC-01, 02, 04, 07, 09; DET-01, 02, 03;
-REL-01, 02, 03, 04, 05, 08, 12), **1 is implemented and awaiting its CI run** (SEC-14), **3 are partly
+Of the 41 findings: **16 are fixed and verified in CI** (SEC-01, 02, 04, 07, 09, 14; DET-01, 02, 03;
+REL-01, 02, 03, 04, 05, 08, 12), **3 are partly
 done** (SEC-03, SEC-06, REL-10) and **22 are open**. The open ones are listed; none was dropped.
 
 ## Findings
@@ -43,7 +43,7 @@ done** (SEC-03, SEC-06, REL-10) and **22 are open**. The open ones are listed; n
 | SEC-11 | API container has an internet route | Open | |
 | SEC-12 | Isolation test lacks browser DNS check | Open | |
 | SEC-13 | CI supply-chain hygiene gaps | Open (partly eased by Dependabot) | |
-| SEC-14 | PatternLab image defaults to `test` profile | Implemented; CI pending | `d6afacb` |
+| SEC-14 | PatternLab image defaults to `test` profile | Verified | `d6afacb`; G3 sets `test` explicitly, CI 7/7 |
 | DET-01 | Expired evidence never deleted | Verified | `4e90634` (worker runs retention); CI `c2585bb` |
 | DET-02 | Drip pricing false positives | Verified | `c2585bb`, validated on dev scenarios only; no held-out data used |
 | DET-03 | Held-out data isolation | Verified | `63a6b2a` (loaders and ground truth, every split) and `7e90026` (stores are served only with the switch; both batches intact; `patternlab/tests/test_g2_heldout_access.py`; isolation scan covers all text files) |
@@ -91,7 +91,7 @@ are unchanged and were not used for detector tuning.
 ## CI evidence
 - `c2585bb`: 7/7 jobs green (review-fix commits up to DET-02).
 - `b5e5fe7`: 7/7 jobs green, including docker-g0, docker-g3 and docker-stack. This covers A, B, C and D.
-- `d6afacb` (adds F, E-partial and SEC-14): result recorded in `claude/status-log.md`.
+- `d6afacb` (adds F, E-partial and SEC-14): 7/7 jobs green (python, dependency-audit, image-scan, secret-scan, docker-g0, docker-g3, docker-stack). This is the final state for this report.
 - The Chromium sandbox probe in the stack isolation script prints an informational line only; its
   outcome was not read from the CI log here, so the sandbox is treated as not enabled.
 

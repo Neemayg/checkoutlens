@@ -56,7 +56,7 @@ completed security audit). Verified in CI at `b5e5fe7` (7/7 jobs, including the 
 | **Chromium sandbox** | **Not enabled, unresolved** (needs Playwright's seccomp profile); `docs/browser-sandbox.md` |
 | Worker has no repository mount; image carries only runtime assets (C) | Verified |
 | Separate migrator / API / worker / backup database roles; backup and restore under those roles (D) | Verified |
-| Held-out stores served only with the explicit switch (F) | Tested in CI at `d6afacb` (see status log) |
+| Held-out stores served only with the explicit switch (F) | Verified, CI `d6afacb` 7/7 |
 | Hash-locked, reproducible builds (E) | **Not done**: tooling added, no locks generated; owner step in `docs/reproducible-builds.md` |
 | Open review findings | 22 of 41 (listed in the report) |
 
