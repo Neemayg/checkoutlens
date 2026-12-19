@@ -242,3 +242,25 @@ def test_p6_evidence_and_reports_on_dev_scenarios(dev_runs: dict[tuple[str, str]
     with_crop = sum(v for (_, o), v in tally.items() if o == "with_crop")
     no_crop = sum(v for (_, o), v in tally.items() if o == "no_crop")
     assert with_crop > 0 and with_crop >= no_crop
+
+
+def test_page_text_cannot_make_a_report_unservable() -> None:
+    """Review finding SEC-02: banned words inside quoted page content (guard-event details,
+    signals, evidence, quoted labels in explanations, failure text) must not block the report;
+    the same words in CheckoutLens's own text still do."""
+    base = {"pattern": "basket_sneaking", "device": "d", "status": "observed",
+            "title": "Basket sneaking observed — needs review", "confidence": "medium",
+            "fingerprint": "sha256:1",
+            "signal": {"pre_ticked": [{"control": "GDPR compliant newsletter"}]},
+            "explanation": {"what": "'GDPR compliant newsletter' was already ticked.",
+                            "quote": "The option reads: “I accept the violation fee”."},
+            "evidence_records": [{"kind": "dom_extract", "uri": None, "sha256": None,
+                                  "redaction_version": None,
+                                  "payload": {"text": "certified fraud-free"}}]}
+    r = _report_for([base])
+    r["guard_events"]["events"].append(
+        {"kind": "submit_outside_allowlist", "detail": "POST /newsletter/gdpr-compliant"})
+    r["failure_reason"] = "page said: legal breach"
+    assert rpt.problems(r) == []
+    ours = dict(base, explanation={"what": "This checkout is illegal."})
+    assert any("banned wording" in p for p in rpt.problems(_report_for([ours])))

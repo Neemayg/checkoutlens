@@ -187,12 +187,34 @@ def _strings(obj: Any) -> list[str]:
     return []
 
 
+# Text CheckoutLens itself writes. The wording rule applies to these only: page-derived content
+# (signals, evidence payloads, guard-event details, URLs, failure text) is quoted data, and
+# checking it would let an audited page make its own report unservable (review finding SEC-02).
+AUTHORED_FINDING_FIELDS = ("title", "confidence_basis", "limitations", "reason")
+# Explanations are our sentences with page text quoted inside them ('…' or “…”); the quotes are
+# removed before the wording check.
+QUOTED_RE = re.compile(r"“[^”]*”|'[^']*'")
+
+
+def _authored(report: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for f in report.get("findings", []):
+        for k in AUTHORED_FINDING_FIELDS:
+            out += _strings(f.get(k))
+        out += [QUOTED_RE.sub("…", t) for t in _strings(f.get("explanation"))]
+        for rv in f.get("reviews", []):
+            out += _strings(rv.get("note"))
+    for ne in (report.get("summary") or {}).get("not_evaluated", []):
+        out += _strings(ne.get("reason"))
+    return out
+
+
 def problems(report: dict[str, Any]) -> list[str]:
     """Reasons this report must not be served. Empty means it may be served."""
     out = []
     if report.get("disclaimer") != DISCLAIMER:
         out.append("disclaimer missing or altered")
-    for s in _strings(report):
+    for s in _authored(report):
         m = WORD_RE.search(s)
         if m:
             out.append(f"banned wording: {m.group(0)!r}")
