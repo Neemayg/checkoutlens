@@ -1,0 +1,3 @@
+BEGIN;
+ALTER TABLE audit_runs DROP COLUMN IF EXISTS request_hash;
+COMMIT;

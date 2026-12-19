@@ -38,8 +38,7 @@ def main(argv: list[str]) -> int:
         print(line)
     if bad:
         # Compact: one entry per image and package, so the annotation holds all of them.
-        api = [b for b in bad if b.startswith("api:")]
-        short = sorted({f"{b.split()[0]}->{b.split()[-1][4:]}" for b in api})
+        short = sorted({f"{b.split()[0]}->{b.split()[-1][4:]}" for b in bad})
         print("::error title=image scan::" + " | ".join(short)[:1400])
         return 1
     print("no fixable HIGH/CRITICAL vulnerabilities in any image")

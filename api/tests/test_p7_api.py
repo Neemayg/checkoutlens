@@ -108,6 +108,55 @@ def test_queue_limit_per_target(client: TestClient, monkeypatch: pytest.MonkeyPa
     assert _post(client, {"target_id": "tgt_pl", "scenario_id": SCEN}).status_code == 429
 
 
+def test_rel11_reusing_a_key_for_a_different_request_is_refused(client: TestClient) -> None:
+    key = uuid.uuid4().hex
+    first = _post(client, {"target_id": "tgt_pl", "scenario_id": DEV_SCENARIOS[0].id}, key)
+    assert first.status_code == 202
+    other = _post(client, {"target_id": "tgt_pl", "scenario_id": DEV_SCENARIOS[1].id}, key)
+    assert other.status_code == 409
+    assert _one("SELECT count(*) FROM audit_runs WHERE idempotency_key = %s",
+                f"ui:{key}") == (1,)
+    # The same request again is still answered from the first one.
+    same = _post(client, {"target_id": "tgt_pl", "scenario_id": DEV_SCENARIOS[0].id}, key)
+    assert same.status_code == 202 and same.json()["audit_id"] == first.json()["audit_id"]
+
+
+def test_rel11_a_retry_of_an_accepted_request_is_not_refused_when_the_queue_is_full(
+        client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(app_mod, "MAX_QUEUED_PER_TARGET", 1)
+    key = uuid.uuid4().hex
+    body = {"target_id": "tgt_pl", "scenario_id": SCEN}
+    first = _post(client, body, key)
+    assert first.status_code == 202
+    assert _post(client, body).status_code == 429          # a new request: the queue is full
+    again = _post(client, body, key)                       # the retry of the accepted one
+    assert again.status_code == 202 and again.json()["audit_id"] == first.json()["audit_id"]
+
+
+def test_rel11_concurrent_requests_cannot_pass_the_queue_cap(
+        client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setattr(app_mod, "MAX_QUEUED_PER_TARGET", 3)
+    body = {"target_id": "tgt_pl", "scenario_id": SCEN}
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        codes = list(pool.map(lambda _: _post(client, body).status_code, range(10)))
+    assert codes.count(202) == 3 and codes.count(429) == 7, codes
+
+
+def test_rel09_healthz_and_metrics_survive_a_database_outage(
+        client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Point the API at a closed port: every database call fails fast, like an outage.
+    monkeypatch.setattr(app_mod.psycopg, "connect",
+                        lambda *a, **k: (_ for _ in ()).throw(psycopg.OperationalError("down")))
+    assert client.get("/healthz").status_code == 200
+    r = client.get("/metrics", headers=AUTH)
+    assert r.status_code == 200
+    assert "checkoutlens_db_up 0" in r.text
+    assert "checkoutlens_http_requests_total" in r.text, "request counters must survive"
+    assert "checkoutlens_jobs{" not in r.text
+    assert client.get("/v1/audits", headers=AUTH).status_code == 503
+
+
 def test_scenario_list_is_dev_only(client: TestClient) -> None:
     got = client.get("/v1/patternlab/scenarios", headers=AUTH).json()["scenarios"]
     assert [s["id"] for s in got] == [s.id for s in DEV_SCENARIOS]

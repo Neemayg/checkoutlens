@@ -28,6 +28,13 @@ b = cfg["services"]["browser"]
 assert not b.get("ports") and not b.get("volumes"), "browser must publish nothing and mount nothing"
 assert set(b["networks"]) == {"runner_net", "ctl_net"}, "browser networks"
 assert "runner_net" not in cfg["services"]["worker"]["networks"], "worker must not sit on runner_net"
+# SEC-11: the API (which holds the admin token and the database password) has no internet route:
+# every network it joins is internal, and it publishes nothing.
+nets = cfg["networks"]
+for n in api["networks"]:
+    assert nets[n].get("internal") is True, f"api is on a non-internal network: {n}"
+assert not api.get("ports"), "api must publish nothing in the deployment overlay"
+assert set(cfg["services"]["edge"]["networks"]) == {"edge_net", "public_net"}, "edge networks"
 PY
 
 # The edge itself: ask the pinned Caddy image to parse and validate the Caddyfile (review SEC-05).

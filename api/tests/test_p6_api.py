@@ -280,8 +280,8 @@ def test_repeated_failed_sign_ins_are_throttled(seeded: dict[str, Any]) -> None:
     assert [c.get("/v1/audits", headers=bad).status_code for _ in range(3)] == [401] * 3
     r = c.get("/v1/audits", headers=bad)
     assert r.status_code == 429 and r.headers["Retry-After"] == "60"
-    # Locked out means locked out: even the right token waits, and the open routes work.
-    assert c.get("/v1/audits", headers=AUTH).status_code == 429
+    # Review SEC-10: the right token is never locked out by other clients' wrong guesses.
+    assert c.get("/v1/audits", headers=AUTH).status_code == 200
     assert c.get("/healthz").status_code == 200
 
 
@@ -312,6 +312,9 @@ def test_trusted_proxy_separates_clients_and_ignores_forged_prefixes(
     assert _fails(c, 3, "1.1.1.1, 198.51.100.7") == [401, 401, 429]
     # The attacker rotates the forged part; same real client, still locked out.
     assert _fails(c, 1, "2.2.2.2, 198.51.100.7") == [429]
+    # ...and the admin behind that same address still gets in with the right token.
+    assert c.get("/v1/audits", headers={**AUTH, "X-Forwarded-For": "198.51.100.7"}
+                 ).status_code == 200
     # A different real client behind the same proxy is not affected.
     assert _fails(c, 1, "198.51.100.8") == [401]
     assert c.get("/v1/audits", headers={**AUTH, "X-Forwarded-For": "198.51.100.9"}

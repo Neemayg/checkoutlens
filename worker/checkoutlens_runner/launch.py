@@ -42,10 +42,11 @@ CONNECT_WAIT_S = 2.0
 def connect_browser(p: Playwright, ws_endpoint: str) -> Browser:
     """Attach to the isolated browser container's Playwright server.
 
-    The server fixes the proxy and Chromium flags on its own side, so nothing the client
-    sends can change them. If the container is restarting (it crashed, or is starting up),
-    wait for it for about 30 s. Errors from here never print the endpoint: its path is
-    the control credential.
+    The server launches Chromium with the proxy and flags as defaults. A client with the token
+    could still request a different proxy per context or use raw CDP, so this is not a lock;
+    the enforced boundary is the browser container's network (review finding SEC-08).
+    If the container is restarting (it crashed, or is starting up), wait for it for about
+    30 s. Errors from here never print the endpoint: its path is the control credential.
     """
     last: Exception | None = None
     for _ in range(CONNECT_ATTEMPTS):

@@ -38,7 +38,7 @@ class Metrics:
             row[-1] += 1
 
     def render(self, jobs: dict[str, int], runs: dict[str, int],
-               oldest_queued_s: float | None, expired_leases: int) -> str:
+               oldest_queued_s: float | None, expired_leases: int, db_up: bool = True) -> str:
         out: list[str] = []
 
         def metric(name: str, kind: str, help_: str) -> None:
@@ -60,6 +60,10 @@ class Metrics:
             out.append(f"checkoutlens_auth_failures_total {self.auth_failures}")
             metric("checkoutlens_auth_throttled_total", "counter", "Sign-ins refused by the throttle")
             out.append(f"checkoutlens_auth_throttled_total {self.throttled}")
+        metric("checkoutlens_db_up", "gauge", "1 if the database answered for this scrape")
+        out.append(f"checkoutlens_db_up {1 if db_up else 0}")
+        if not db_up:      # the in-process counters above are still worth having during an outage
+            return "\n".join(out) + "\n"
         metric("checkoutlens_jobs", "gauge", "Jobs by state")
         for st in JOB_STATES:
             out.append(f'checkoutlens_jobs{{state="{st}"}} {jobs.get(st, 0)}')

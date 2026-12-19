@@ -49,6 +49,11 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 Device = Literal["desktop_1366", "mobile_390"]
 ALLOWED_DEVICES: tuple[Device, ...] = ("desktop_1366", "mobile_390")
 MAX_QUEUED_PER_TARGET = 20
+# Every request opens its own connection (no pool). These limits stop a stalled database from
+# holding request threads for the OS TCP timeout (review REL-09).
+DB_CONNECT_TIMEOUT_S = 5
+DB_OPTIONS = ("-c statement_timeout=15000 -c lock_timeout=5000 "
+              "-c idle_in_transaction_session_timeout=30000")
 REVIEWER = "admin"   # single admin in the MVP (architecture §2)
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
@@ -147,10 +152,16 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     failures: dict[str, deque[float]] = {}
 
     def auth(request: Request) -> None:
-        # Failed sign-ins are counted per client address. After `max_failed_auth` in the
-        # window the client is told to wait, even if its next guess is right. The address
-        # is the TCP peer unless that peer is a trusted proxy (CL_TRUSTED_PROXIES); only
-        # then is X-Forwarded-For read, from the right, so a spoofed prefix is ignored.
+        # A correct token is always accepted and never counted (review SEC-10): the throttle
+        # exists to slow guessing, and a correct guess needs no slowing. Wrong tokens are counted
+        # per client address; after `max_failed_auth` in the window further wrong tokens get a
+        # 429. The address is the TCP peer unless that peer is a trusted proxy
+        # (CL_TRUSTED_PROXIES); only then is X-Forwarded-For read, from the right, so a spoofed
+        # prefix is ignored. This means clients that share an address cannot lock the admin out.
+        h = request.headers.get("authorization", "")
+        scheme, _, given = h.partition(" ")
+        if scheme.lower() == "bearer" and hmac.compare_digest(given.encode(), expected):
+            return
         who = client_key(request.client.host if request.client else None,
                          request.headers.get("x-forwarded-for"), trusted)
         now = time.monotonic()
@@ -162,23 +173,25 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                 metrics.throttled += 1
                 raise HTTPException(429, "too many failed sign-ins; wait and try again",
                                     headers={"Retry-After": str(AUTH_WINDOW_S)})
-        h = request.headers.get("authorization", "")
-        scheme, _, given = h.partition(" ")
-        if scheme.lower() != "bearer" or not hmac.compare_digest(given.encode(), expected):
-            if len(failures) >= 1000 and who not in failures:
-                failures.pop(next(iter(failures)))      # bounded memory
-            failures.setdefault(who, deque()).append(now)
-            metrics.auth_failures += 1
-            raise HTTPException(401, "missing or invalid token",
-                                headers={"WWW-Authenticate": "Bearer"})
+        if len(failures) >= 1000 and who not in failures:
+            failures.pop(next(iter(failures)))      # bounded memory
+        failures.setdefault(who, deque()).append(now)
+        metrics.auth_failures += 1
+        raise HTTPException(401, "missing or invalid token",
+                            headers={"WWW-Authenticate": "Bearer"})
+
+    def connect() -> psycopg.Connection[Any]:
+        """One connection per request, with limits so a stalled database cannot hold the
+        threadpool for the operating system's TCP timeout (review REL-09)."""
+        return psycopg.connect(dsn, connect_timeout=DB_CONNECT_TIMEOUT_S, options=DB_OPTIONS)
 
     def db() -> Iterator[psycopg.Connection[Any]]:
-        with psycopg.connect(dsn) as conn:
+        with connect() as conn:
             conn.read_only = True
             yield conn
 
     def db_rw() -> Iterator[psycopg.Connection[Any]]:
-        with psycopg.connect(dsn) as conn:
+        with connect() as conn:
             yield conn
 
     Conn = Annotated[psycopg.Connection[Any], Depends(db)]
@@ -192,20 +205,32 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
             raise HTTPException(404, "audit not found") from None
 
     @app.get("/healthz")
-    def healthz() -> dict[str, str]:
+    async def healthz() -> dict[str, str]:
+        # async and I/O-free on purpose: it runs on the event loop, not the threadpool the
+        # database routes share, so a database problem cannot make the container look dead.
         return {"status": "ok"}
 
     @app.get("/metrics", dependencies=guarded)
-    def metrics_endpoint(conn: Conn) -> Response:
-        """Prometheus text format. Same bearer token as the rest of the API."""
-        cur = conn.cursor()
-        jobs = dict(cur.execute("SELECT state, count(*) FROM jobs GROUP BY state").fetchall())
-        runs = dict(cur.execute(
-            "SELECT status, count(*) FROM audit_runs GROUP BY status").fetchall())
-        row = cur.execute("SELECT EXTRACT(EPOCH FROM now() - min(created_at)) FROM jobs "
-                          "WHERE state = 'queued'").fetchone()
-        expired = cur.execute("SELECT count(*) FROM jobs WHERE state = 'leased' "
-                              "AND lease_until < now()").fetchone()
+    def metrics_endpoint() -> Response:
+        """Prometheus text format. Same bearer token as the rest of the API. The request
+        counters are always rendered; if the database does not answer, the database gauges are
+        left out and `checkoutlens_db_up` is 0 (review REL-09)."""
+        try:
+            with connect() as conn:
+                conn.read_only = True
+                cur = conn.cursor()
+                jobs = dict(cur.execute(
+                    "SELECT state, count(*) FROM jobs GROUP BY state").fetchall())
+                runs = dict(cur.execute(
+                    "SELECT status, count(*) FROM audit_runs GROUP BY status").fetchall())
+                row = cur.execute("SELECT EXTRACT(EPOCH FROM now() - min(created_at)) FROM jobs "
+                                  "WHERE state = 'queued'").fetchone()
+                expired = cur.execute("SELECT count(*) FROM jobs WHERE state = 'leased' "
+                                      "AND lease_until < now()").fetchone()
+        except psycopg.Error:
+            log.warning("metrics: database unavailable")
+            return Response(metrics.render({}, {}, None, 0, db_up=False),
+                            media_type="text/plain; version=0.0.4")
         text = metrics.render({str(k): int(v) for k, v in jobs.items()},
                               {str(k): int(v) for k, v in runs.items()},
                               float(row[0]) if row and row[0] is not None else None,
@@ -216,7 +241,7 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     def readyz() -> JSONResponse:
         """Ready only if the database answers. The body never says why it failed."""
         try:
-            with psycopg.connect(dsn, connect_timeout=3) as conn:
+            with psycopg.connect(dsn, connect_timeout=3, options=DB_OPTIONS) as conn:
                 conn.execute("SELECT 1")
         except Exception:
             log.warning("readyz: database unavailable")
@@ -347,15 +372,35 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
             dev_scenario(body.scenario_id)
         except LookupError:
             raise HTTPException(422, "unknown scenario") from None
+        # One request per target at a time between the count and the insert, so the cap holds
+        # under concurrent requests (review REL-11). The lock ends with the transaction.
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (body.target_id,))
+        key = f"ui:{idempotency_key}"
+        fingerprint = hashlib.sha256(json.dumps(
+            [body.target_id, body.scenario_id, devices]).encode()).hexdigest()
+        # A repeated request is answered from the first one, before the queue cap is consulted,
+        # so retrying an accepted request never turns into a 429. The same key with a different
+        # request is refused rather than quietly returning the earlier run.
+        prior = conn.execute("SELECT id, status, request_hash FROM audit_runs "
+                             "WHERE idempotency_key = %s", (key,)).fetchone()
+        if prior is not None:
+            if prior[2] is not None and prior[2] != fingerprint:
+                raise HTTPException(409, "this Idempotency-Key was already used for a different "
+                                         "request; use a new key")
+            conn.commit()
+            return {"audit_id": str(prior[0]), "status": prior[1]}
         queued = conn.execute(
             "SELECT count(*) FROM jobs WHERE target_id = %s AND state IN ('queued', 'leased')",
             (body.target_id,)).fetchone()
         if queued is not None and queued[0] >= MAX_QUEUED_PER_TARGET:
             raise HTTPException(429, "too many audits queued for this target")
-        rid = queue.enqueue(conn, target_id=body.target_id, journey_id=SCENARIO_JOURNEY_ID,
-                            journey_version=1, devices=devices,
-                            idempotency_key=f"ui:{idempotency_key}",
-                            scenario_id=body.scenario_id)
+        try:
+            rid = queue.enqueue(conn, target_id=body.target_id, journey_id=SCENARIO_JOURNEY_ID,
+                                journey_version=1, devices=devices, idempotency_key=key,
+                                scenario_id=body.scenario_id, request_hash=fingerprint)
+        except queue.IdempotencyMismatch:
+            raise HTTPException(409, "this Idempotency-Key was already used for a different "
+                                     "request; use a new key") from None
         status = conn.execute("SELECT status FROM audit_runs WHERE id = %s", (rid,)).fetchone()
         conn.commit()
         return {"audit_id": str(rid), "status": status[0] if status else "queued"}

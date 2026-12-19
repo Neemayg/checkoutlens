@@ -1,7 +1,11 @@
 // Isolated browser container: a Playwright browser server and nothing else.
 //
-// - Proxy and Chromium flags are fixed HERE, from this container's own environment, so a
-//   client cannot change them (the same flags as worker/checkoutlens_runner/launch.py).
+// - Proxy and Chromium flags are set HERE, from this container's own environment, as the
+//   defaults for every launch (the same flags as worker/checkoutlens_runner/launch.py).
+//   This is NOT a lock: a client holding the token can still ask for a context with another
+//   proxy or open a raw CDP session (review SEC-08). The enforced boundary is the network:
+//   this container is on internal networks only, and can reach nothing but the egress proxy
+//   and PatternLab (checked by scripts/stack_isolation.sh).
 // - The control endpoint's path is the credential (CL_BROWSER_TOKEN). The port is never
 //   published to the host; only the worker shares a network with this container.
 // - This container has no database, API or sign-in secrets and no route to them.

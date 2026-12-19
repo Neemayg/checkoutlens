@@ -28,3 +28,16 @@ def test_no_ids_addresses_or_tokens_can_become_labels() -> None:
     assert len(m.requests) <= 502              # hard cap on label combinations
     text = m.render({}, {}, None, 0)
     assert not re.search(r"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b", text)
+
+
+def test_db_down_still_renders_the_request_counters() -> None:
+    m = Metrics()
+    m.observe("/v1/audits", 200, 0.02)
+    text = m.render({}, {}, None, 0, db_up=False)
+    assert "checkoutlens_db_up 0" in text
+    assert 'checkoutlens_http_requests_total{route="/v1/audits",status="2xx"} 1' in text
+    assert "checkoutlens_jobs" not in text
+
+
+def test_db_up_is_one_when_the_database_answers() -> None:
+    assert "checkoutlens_db_up 1" in Metrics().render({}, {}, None, 0)

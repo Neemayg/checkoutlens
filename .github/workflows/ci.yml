@@ -29,6 +29,8 @@ jobs:
       DATABASE_URL: postgresql://cl@localhost:5432/cl
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6 (node24)
         with:
           python-version: "3.12"
@@ -46,6 +48,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6 (node24)
         with:
           python-version: "3.12"
@@ -63,6 +67,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+        with:
+          persist-credentials: false
       # Build each project image and scan it for known HIGH/CRITICAL vulnerabilities that have a
       # fix available. Scanner version is pinned by tag; pinning by digest is a deployment gate
       # (a digest cannot be checked from the development workspace).
@@ -88,6 +94,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
         with:
+          persist-credentials: false
           fetch-depth: 0   # scan full history, not just the last commit
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e  # v3 (node24; commit behind annotated tag)
         env:
@@ -98,6 +105,8 @@ jobs:
     needs: python
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+        with:
+          persist-credentials: false
       - name: T0.4 + T0.6 (no runner egress; migrations up/down/up)
         run: bash scripts/g0_docker_tests.sh
 
@@ -106,6 +115,8 @@ jobs:
     needs: python
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+        with:
+          persist-credentials: false
       - name: T3.1 via proxy, T3.8-T3.16 (Smokescreen egress proxy, SSRF fixtures, canary)
         run: bash scripts/g3_docker_tests.sh
 
@@ -114,6 +125,8 @@ jobs:
     needs: python
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+        with:
+          persist-credentials: false
       - name: Deployment config parses and wires the edge (checked, never started)
         env:
           POSTGRES_PASSWORD: ci-placeholder-not-a-secret
