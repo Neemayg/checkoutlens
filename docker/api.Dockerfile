@@ -5,7 +5,7 @@ FROM mcr.microsoft.com/playwright/python:v1.64.1-noble@sha256:330d401ae23c905896
 # Security updates for the base image's OS packages and its bundled Python tooling (see
 # scripts/trivy_summary.py; a newer pinned base is the cleaner fix and a deployment-time task).
 RUN apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir --break-system-packages --upgrade certifi filelock msgpack setuptools urllib3
+RUN pip install --no-cache-dir --break-system-packages --upgrade certifi filelock msgpack setuptools urllib3 virtualenv
 WORKDIR /app
 COPY api/requirements.txt /app/requirements.txt
 # The scenario list imports PatternLab's scenario definitions, which need its own packages.
@@ -16,6 +16,12 @@ RUN pip install --no-cache-dir --break-system-packages -r /app/requirements.txt 
 COPY api /app/api
 COPY worker /app/worker
 COPY patternlab /app/patternlab
+# Packaging tools are not needed at run time; removing them also removes the old copies of
+# certifi, urllib3, msgpack and setuptools that pip carries inside itself.
+RUN python3 -m pip uninstall -y --break-system-packages pip setuptools virtualenv wheel 2>/dev/null; \
+    apt-get purge -y python3-pip python3-setuptools python3-wheel python3-virtualenv 2>/dev/null; \
+    find / -xdev -path /proc -prune -o \( -name "pip" -o -name "virtualenv" \) -path "*-packages/*" -type d -prune -exec rm -rf {} + ; \
+    rm -rf /var/lib/apt/lists/* /root/.cache; true
 USER pwuser
 ENV PYTHONPATH=/app/api:/app/worker:/app/patternlab
 EXPOSE 8080
