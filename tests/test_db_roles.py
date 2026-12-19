@@ -155,7 +155,7 @@ def test_roles_are_not_superusers_and_are_bounded(db: str) -> None:
                                 "WHERE rolname LIKE 'cl\\_%' ORDER BY 1")
     for line in out.splitlines():
         name, sup, crole, cdb, _login = line.split(":")
-        assert (sup, crole, cdb) == ("f", "f", "f"), line
+        assert (sup, crole, cdb) == ("false", "false", "false"), line
     assert ok(db, "cl_api", "SHOW statement_timeout") == "15s"
     assert ok(db, "cl_worker", "SHOW idle_in_transaction_session_timeout") == "2min"
 
