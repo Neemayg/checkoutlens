@@ -16,7 +16,8 @@ deployment, and only after the deployment-time items below. Not live. Going live
 | Crash recovery | browser killed mid-audit: restarts, worker untouched, interrupted audit ends in a terminal state, next audit succeeds |
 | Auth and abuse | token required, throttling, trusted-proxy handling with spoofing tests |
 | Backup | encrypted backup, restore into a new database with row-count, migration and artefact-hash checks; refuses live overwrite, wrong passphrase, damaged file |
-| Dependencies | pip-audit over all pinned requirements: clean on first run |
+| Dependencies | pip-audit over all pinned requirements: clean |
+| Container images | Trivy scan of api, worker, browser, patternlab images: no fixable HIGH/CRITICAL (`b7ca824`) |
 | Accessibility | automated structure, contrast, keyboard, focus checks |
 | Demo seeding | `scripts/seed_demo.py` runs real audits against the live CI stack (run `f31724e`, all 6 jobs green) |
 | Secrets in the repo | gitleaks and a repository hygiene scan |
@@ -24,7 +25,7 @@ deployment, and only after the deployment-time items below. Not live. Going live
 ## Not verified
 - TLS, Caddy header handling and the real proxy chain (config is rendered and checked, never started).
 - Any behaviour on a real website; third-party auditing is disabled and stays so.
-- Container image vulnerabilities (no scanner); the Caddy image is not pinned by digest.
+- The Caddy image is not pinned by digest (deployment gate); Trivy and the base image are pinned by tag/digest but security updates are applied at build time.
 - Screen-reader use; backups on production-sized data; scheduled or off-site backups.
 - More than one API replica (throttle is per process), more than one operator (single shared token).
 - Metrics scraping and alerting (endpoint and suggested rules exist; nothing wired).
@@ -32,7 +33,7 @@ deployment, and only after the deployment-time items below. Not live. Going live
 
 ## Before going live (owner actions and approval)
 1. Approve a hosting target and a domain; supply real secrets through the secret store, not `.env` in git.
-2. Pin the Caddy image digest and add an image scan.
+2. Pin the Caddy image digest.
 3. Start the deployment overlay once on a staging host and run `scripts/check_deploy_config.sh` plus a real audit through the edge.
 4. Schedule `scripts/backup.sh`, copy backups off the host, do one restore drill.
 5. Wire `/metrics` to a scraper and set the alerts in `docs/observability.md`.
