@@ -29,6 +29,8 @@ services:
   patternlab:
     build: {context: ., dockerfile: docker/patternlab.Dockerfile}
     profiles: ["g3"]
+    environment:
+      PATTERNLAB_PROFILE: test     # the G3 suite needs the trap routes; the image default is production
     networks:
       lab_net: {ipv4_address: 172.31.213.10}
 

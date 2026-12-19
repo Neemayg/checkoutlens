@@ -15,5 +15,5 @@ RUN python3 -m pip uninstall -y --break-system-packages pip setuptools virtualen
     find / -xdev -path /proc -prune -o \( -name "pip" -o -name "virtualenv" \) -path "*-packages/*" -type d -prune -exec rm -rf {} + ; \
     rm -rf /var/lib/apt/lists/* /root/.cache; true
 USER pwuser
-ENV PYTHONPATH=/app/patternlab PATTERNLAB_PROFILE=test
+ENV PYTHONPATH=/app/patternlab PATTERNLAB_PROFILE=production
 CMD ["python3", "-m", "uvicorn", "patternlab.app:app", "--host", "0.0.0.0", "--port", "3000"]
