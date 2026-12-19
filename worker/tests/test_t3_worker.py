@@ -37,7 +37,7 @@ from patternlab.app import TRAP_BEARER, TRAP_COOKIE_VALUE  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS = ROOT / "db" / "migrations"
 DSN = os.environ.get("DATABASE_URL", "")
-FAST = {"CL_LEASE_S": "3", "CL_HEARTBEAT_S": "1", "CL_PROFILE": "test"}
+FAST = {"CL_LEASE_S": "3", "CL_HEARTBEAT_S": "1", "CL_PROFILE": "test", "CL_RETRY_BACKOFF_S": "0"}
 
 
 @pytest.fixture
@@ -475,3 +475,118 @@ def test_p9_worker_runs_the_cancellation_journey(
     assert "subscription_trap" in r["summary"]["checked_patterns"]
     assert r["summary"]["not_checked_patterns"] == []
     assert rpt.problems(r) == []
+
+
+# ---- review finding REL-07: graceful shutdown, database reconnect, poison results ----------
+
+def _logs(p: subprocess.Popen[str]) -> str:
+    _stop(p)
+    return p.stdout.read() if p.stdout else ""
+
+
+def test_rel07_sigterm_hands_the_job_back_without_using_an_attempt(
+        conn: psycopg.Connection[Any], target: str, tmp_path: Path) -> None:
+    run_id = _enqueue(conn, "pl-basic-checkout")
+    w1 = _worker(tmp_path, JOURNEYS, CL_TEST_FAULT="slow:120", CL_SHUTDOWN_GRACE_S="1")
+    try:
+        _wait(lambda: _job(conn, run_id) == ("leased", 1), what="attempt 1 leased")
+        w1.send_signal(signal.SIGTERM)
+        code = w1.wait(timeout=30)
+    finally:
+        _stop(w1)
+    assert code == 0, "the worker should exit cleanly after SIGTERM"
+    # Handed back at once: queued again, attempt not counted, lease cleared.
+    state, attempt = _job(conn, run_id)
+    assert (state, attempt) == ("queued", 0)
+    assert _one(conn, "SELECT lease_owner FROM jobs WHERE run_id = %s", run_id)[0] is None
+    assert _run(conn, run_id)[0] == "queued"
+    w2 = _worker(tmp_path, JOURNEYS)
+    try:
+        _wait(lambda: _job(conn, run_id)[0] == "done", timeout=90, what="done after the restart")
+    finally:
+        _stop(w2)
+    assert _job(conn, run_id) == ("done", 1), "the restart must run it as attempt 1, not 2"
+    assert _run(conn, run_id)[0] == "succeeded"
+
+
+def test_rel07_a_run_that_finishes_inside_the_grace_period_is_committed(
+        conn: psycopg.Connection[Any], target: str, tmp_path: Path) -> None:
+    run_id = _enqueue(conn, "pl-basic-checkout")
+    w = _worker(tmp_path, JOURNEYS, CL_SHUTDOWN_GRACE_S="60")
+    try:
+        _wait(lambda: _job(conn, run_id)[0] == "leased", what="leased")
+        w.send_signal(signal.SIGTERM)
+        assert w.wait(timeout=90) == 0
+    finally:
+        _stop(w)
+    assert _job(conn, run_id) == ("done", 1)
+    assert _run(conn, run_id)[0] == "succeeded"
+
+
+def _kill_other_backends(conn: psycopg.Connection[Any]) -> int:
+    rows = conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                        "WHERE pid <> pg_backend_pid() AND datname = current_database()"
+                        ).fetchall()
+    conn.commit()
+    return len(rows)
+
+
+def test_rel07_worker_survives_its_database_connection_being_killed(
+        conn: psycopg.Connection[Any], target: str, tmp_path: Path) -> None:
+    # Idle worker: kill its connection, then queue work; it must reconnect and run it.
+    w = _worker(tmp_path, JOURNEYS)
+    try:
+        time.sleep(4)
+        assert _kill_other_backends(conn) >= 1
+        time.sleep(2)
+        assert w.poll() is None, "the worker exited when its connection was killed"
+        run_id = _enqueue(conn, "pl-basic-checkout")
+        _wait(lambda: _job(conn, run_id)[0] == "done", timeout=120, what="done after reconnect")
+    finally:
+        out = _logs(w)
+    assert _job(conn, run_id) == ("done", 1)
+    assert "db_unavailable" in out and "db_reconnected" in out
+
+
+def test_rel07_a_database_outage_during_a_run_does_not_cost_an_attempt(
+        conn: psycopg.Connection[Any], target: str, tmp_path: Path) -> None:
+    run_id = _enqueue(conn, "pl-basic-checkout")
+    w = _worker(tmp_path, JOURNEYS, CL_TEST_FAULT="slow:6")
+    try:
+        _wait(lambda: _job(conn, run_id) == ("leased", 1), what="attempt 1 leased")
+        assert _kill_other_backends(conn) >= 1   # the worker's connection dies mid-run
+        _wait(lambda: _job(conn, run_id)[0] == "done", timeout=120, what="done")
+    finally:
+        _stop(w)
+    assert _job(conn, run_id) == ("done", 1), "an outage must not use up an attempt"
+    assert _run(conn, run_id) == ("succeeded", None, 1)
+
+
+def test_rel07_a_result_the_database_rejects_fails_the_job_not_the_worker(
+        conn: psycopg.Connection[Any], target: str, tmp_path: Path) -> None:
+    bad = _enqueue(conn, "pl-basic-checkout")
+    w = _worker(tmp_path, JOURNEYS, CL_TEST_FAULT="badresult")
+    try:
+        _wait(lambda: _job(conn, bad)[0] == "dead", timeout=60, what="poison job dead")
+        assert w.poll() is None, "a poison result crashed the worker"
+    finally:
+        out = _logs(w)
+    assert _job(conn, bad) == ("dead", 1), "a deterministic bad result must not be retried"
+    status, reason, _ = _run(conn, bad)
+    assert status == "failed" and reason and "could not be stored" in reason
+    assert "result_rejected" in out
+
+
+def test_rel07_a_retry_waits_before_it_runs_again(
+        conn: psycopg.Connection[Any], target: str, tmp_path: Path) -> None:
+    run_id = _enqueue(conn, "pl-basic-checkout")
+    w = _worker(tmp_path, JOURNEYS, CL_TEST_FAULT="crash", CL_RETRY_BACKOFF_S="20")
+    try:
+        _wait(lambda: _one(conn, "SELECT state FROM jobs WHERE run_id = %s", run_id)[0]
+              == "queued" and _job(conn, run_id)[1] == 1, what="attempt 1 failed and requeued")
+        time.sleep(5)
+        assert _job(conn, run_id) == ("queued", 1), "the retry ran before its backoff ended"
+        nb = _one(conn, "SELECT not_before > now() FROM jobs WHERE run_id = %s", run_id)[0]
+        assert nb is True
+    finally:
+        _stop(w)

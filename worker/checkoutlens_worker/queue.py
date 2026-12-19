@@ -8,6 +8,7 @@
 - At most 2 attempts. Only infrastructure errors are retried.
 """
 
+import os
 import uuid
 from dataclasses import dataclass
 from typing import Any
@@ -35,7 +36,7 @@ UPDATE jobs SET state = 'leased', lease_owner = %(owner)s,
                 heartbeat_at = now(), attempt = attempt + 1
 WHERE id = (
     SELECT id FROM jobs
-    WHERE (state = 'queued'
+    WHERE ((state = 'queued' AND (not_before IS NULL OR not_before <= now()))
            OR (state = 'leased' AND lease_until < now() AND attempt < max_attempts))
       -- Skip targets that already have another leased job: the one-active-per-target index
       -- would reject the update (review finding REL-03). That job is reclaimed or swept first.
@@ -193,14 +194,32 @@ def commit_result(conn: psycopg.Connection[Any], job: Job, owner: str,
                      "WHERE id = %s", (job.id,))
 
 
+RETRY_BACKOFF_S = int(os.environ.get("CL_RETRY_BACKOFF_S", "30"))
+
+
+def release(conn: psycopg.Connection[Any], job: Job, owner: str) -> None:
+    """Hand a job back because this worker is shutting down. The attempt is not used up: the
+    next worker runs it as the same attempt number (review finding REL-07)."""
+    with conn.transaction():
+        _hold(conn, job, owner)
+        conn.execute("UPDATE jobs SET state = 'queued', lease_owner = NULL, lease_until = NULL, "
+                     "attempt = greatest(attempt - 1, 0), "
+                     "last_error = 'released: worker shutting down' WHERE id = %s", (job.id,))
+        conn.execute("UPDATE audit_runs SET status = 'queued' WHERE id = %s", (job.run_id,))
+
+
 def fail(conn: psycopg.Connection[Any], job: Job, owner: str, reason: str,
          retryable: bool) -> str:
-    """Record a failed attempt. Returns the job's new state ('queued' or 'dead')."""
+    """Record a failed attempt. Returns the job's new state ('queued' or 'dead').
+
+    A retry waits RETRY_BACKOFF_S per attempt first, so a poison job cannot spin the worker."""
     with conn.transaction():
         _hold(conn, job, owner)
         if retryable and job.attempt < job.max_attempts:
             conn.execute("UPDATE jobs SET state = 'queued', lease_owner = NULL, "
-                         "lease_until = NULL, last_error = %s WHERE id = %s", (reason, job.id))
+                         "lease_until = NULL, last_error = %s, "
+                         "not_before = now() + make_interval(secs => %s) WHERE id = %s",
+                         (reason, RETRY_BACKOFF_S * job.attempt, job.id))
             conn.execute("UPDATE audit_runs SET status = 'queued' WHERE id = %s", (job.run_id,))
             return "queued"
         conn.execute("UPDATE jobs SET state = 'dead', lease_owner = NULL, lease_until = NULL, "

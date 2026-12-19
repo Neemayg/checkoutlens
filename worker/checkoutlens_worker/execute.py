@@ -88,6 +88,9 @@ def main(argv: list[str] | None = None) -> int:
     if fault == "crash":
         print("simulated browser crash (test profile)", file=sys.stderr)
         return EXIT_INFRA
+    if fault == "badresult":   # exits OK with a result the database cannot store (REL-07 test)
+        args.out.write_text(json.dumps({"status": "succeeded", "devices": [{"device": "x"}]}))
+        return EXIT_OK
     if fault == "hang":
         time.sleep(3600)
     if fault.startswith("slow:"):

@@ -8,6 +8,7 @@ Configuration (environment):
   CL_PROXY_SERVER    egress proxy, e.g. http://proxy:4750 (required outside the test profile)
   CL_PROFILE         production | dev | test (default production)
   CL_LEASE_S, CL_HEARTBEAT_S, CL_RUN_TIMEOUT_S   120 / 15 / 720 by default
+  CL_SHUTDOWN_GRACE_S  how long a running audit may finish after SIGTERM (default 60)
 """
 
 import json
@@ -19,6 +20,7 @@ import sys
 import tempfile
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,6 +45,7 @@ class Config:
     lease_s: int = queue.LEASE_S
     heartbeat_s: float = queue.HEARTBEAT_S
     run_timeout_s: float = 720.0
+    shutdown_grace_s: float = 60.0
     owner: str = field(default_factory=lambda: f"{socket.gethostname()}:{os.getpid()}:"
                                                 f"{uuid.uuid4().hex[:6]}")
 
@@ -55,7 +58,8 @@ class Config:
                 profile=os.environ.get("CL_PROFILE", "production"),
                 lease_s=int(os.environ.get("CL_LEASE_S", queue.LEASE_S)),
                 heartbeat_s=float(os.environ.get("CL_HEARTBEAT_S", queue.HEARTBEAT_S)),
-                run_timeout_s=float(os.environ.get("CL_RUN_TIMEOUT_S", 720)))
+                run_timeout_s=float(os.environ.get("CL_RUN_TIMEOUT_S", 720)),
+                shutdown_grace_s=float(os.environ.get("CL_SHUTDOWN_GRACE_S", 60)))
         if c.profile != "test" and not c.proxy_server:
             raise SystemExit("CL_PROXY_SERVER is required outside the test profile: "
                              "the browser may only reach the network through the egress proxy")
@@ -117,59 +121,129 @@ def scrub(text: str, env: dict[str, str] | None = None) -> str:
     return text
 
 
+DB_ERRORS = (psycopg.OperationalError, psycopg.InterfaceError)
+RECONNECT_DELAYS_S = (0.0, 1.0, 2.0, 4.0, 8.0)
+
+
 def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job,
-            info: dict[str, str] | None = None) -> str:
+            info: dict[str, str] | None = None, *,
+            stopping: Callable[[], float | None] = lambda: None,
+            reconnect: Callable[[], psycopg.Connection[Any]] | None = None) -> str:
     """Run one claimed job to an outcome. Returns a short outcome label.
 
     `info["category"]` is set to a fixed error category (never free text) for the log.
+    `stopping()` returns when SIGTERM arrived (monotonic seconds) or None; the audit may finish
+    for cfg.shutdown_grace_s, after which it is handed back without using up an attempt.
+    `reconnect()` gives a fresh connection after a database outage (review REL-07).
     """
     cat = info if info is not None else {}
+    live = {"conn": conn}
+
+    def db(fn: Callable[[psycopg.Connection[Any]], Any]) -> Any:
+        """Run a database call, reconnecting with backoff if the connection was lost."""
+        last: Exception | None = None
+        for delay in RECONNECT_DELAYS_S:
+            if delay:
+                time.sleep(delay)
+            try:
+                if live["conn"].closed:
+                    raise psycopg.OperationalError("connection closed")
+                return fn(live["conn"])
+            except DB_ERRORS as e:
+                last = e
+                if reconnect is None:
+                    raise
+                try:
+                    live["conn"].close()
+                except Exception:  # noqa: S110 - already broken
+                    pass
+                try:
+                    live["conn"] = reconnect()
+                except DB_ERRORS as e2:
+                    last = e2
+        raise last if last is not None else psycopg.OperationalError("no connection")
+
     with tempfile.TemporaryDirectory(prefix="cl-run-") as tmp:
         spec_path, out_path = Path(tmp) / "spec.json", Path(tmp) / "result.json"
         try:
-            spec_path.write_text(json.dumps(_spec(conn, cfg, job)))
+            spec_path.write_text(json.dumps(_spec(live["conn"], cfg, job)))
         except FileNotFoundError as e:
             cat["category"] = "journey_not_found"
-            return queue.fail(conn, job, cfg.owner, f"journey not found: {e.filename}", False)
+            why = f"journey not found: {e.filename}"
+            return str(db(lambda c: queue.fail(c, job, cfg.owner, why, False)))
         except LookupError as e:
             cat["category"] = "scenario_unavailable"
-            return queue.fail(conn, job, cfg.owner, f"scenario not available: {e}", False)
+            why = f"scenario not available: {e}"
+            return str(db(lambda c: queue.fail(c, job, cfg.owner, why, False)))
         child = subprocess.Popen([sys.executable, "-m", "checkoutlens_worker.execute",
                                   "--spec", str(spec_path), "--out", str(out_path)],
                                  stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
                                  env=child_env())
         started = time.monotonic()
         next_beat = started + cfg.heartbeat_s
-        while child.poll() is None:
-            now = time.monotonic()
-            if now - started > cfg.run_timeout_s:
-                child.kill()
-                child.wait()
-                cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
-                cat["category"] = "timeout"
-                return queue.fail(conn, job, cfg.owner, "timeout", retryable=False)
-            if now >= next_beat:
-                next_beat = now + cfg.heartbeat_s
-                if not queue.heartbeat(conn, job, cfg.owner, cfg.lease_s):
+        try:
+            while child.poll() is None:
+                now = time.monotonic()
+                asked = stopping()
+                if asked is not None and now - asked > cfg.shutdown_grace_s:
                     child.kill()
                     child.wait()
                     cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
-                    cat["category"] = "lease_lost"
-                    return "lease_lost"
-            time.sleep(0.2)
+                    cat["category"] = "shutdown_released"
+                    try:
+                        db(lambda c: queue.release(c, job, cfg.owner))
+                    except (queue.LeaseLost, *DB_ERRORS):
+                        pass   # the lease expires and the job is reclaimed; nothing else to do
+                    return "released"
+                if now - started > cfg.run_timeout_s:
+                    child.kill()
+                    child.wait()
+                    cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
+                    cat["category"] = "timeout"
+                    return str(db(lambda c: queue.fail(c, job, cfg.owner, "timeout",
+                                                       retryable=False)))
+                if now >= next_beat:
+                    next_beat = now + cfg.heartbeat_s
+                    try:
+                        beat = db(lambda c: queue.heartbeat(c, job, cfg.owner, cfg.lease_s))
+                    except DB_ERRORS:
+                        beat = True   # database unreachable: the run itself is healthy; keep it
+                        print(json.dumps({"event": "heartbeat_db_unavailable"}), flush=True)
+                    if not beat:
+                        child.kill()
+                        child.wait()
+                        cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
+                        cat["category"] = "lease_lost"
+                        return "lease_lost"
+                time.sleep(0.2)
+        except BaseException:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+            raise
         err = scrub((child.stderr.read() if child.stderr else "").strip())[-300:]
         try:
             if child.returncode == EXIT_OK:
-                queue.commit_result(conn, job, cfg.owner, json.loads(scrub(out_path.read_text())))
-                return "committed"
+                try:
+                    result = json.loads(scrub(out_path.read_text()))
+                    db(lambda c: queue.commit_result(c, job, cfg.owner, result))
+                    return "committed"
+                except (queue.LeaseLost, *DB_ERRORS):
+                    raise
+                except Exception as e:  # a result the database rejects is deterministic: no retry
+                    cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
+                    cat["category"] = "result_rejected"
+                    why = f"result could not be stored ({type(e).__name__})"
+                    return str(db(lambda c: queue.fail(c, job, cfg.owner, why, retryable=False)))
             cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
             if child.returncode == EXIT_DENIED:
                 cat["category"] = "access_denied"
-                return queue.fail(conn, job, cfg.owner, "access_denied", retryable=False)
+                return str(db(lambda c: queue.fail(c, job, cfg.owner, "access_denied",
+                                                   retryable=False)))
             cat["category"] = "infrastructure" if child.returncode == EXIT_INFRA else "runner_crash"
             reason = f"infrastructure error: {err}" if child.returncode == EXIT_INFRA else \
                 f"runner crashed (exit {child.returncode}): {err}"
-            return queue.fail(conn, job, cfg.owner, reason[:500], retryable=True)
+            return str(db(lambda c: queue.fail(c, job, cfg.owner, reason[:500], retryable=True)))
         except queue.LeaseLost:
             cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
             cat["category"] = "lease_lost"
@@ -202,36 +276,90 @@ def maintenance(conn: psycopg.Connection[Any], cfg: Config) -> None:
                       "orphan_attempt_dirs": orphans}), flush=True)
 
 
+CONNECT_DELAYS_S = (1.0, 2.0, 5.0, 10.0, 30.0)
+
+
 def serve(cfg: Config, once: bool = False, idle_s: float = 1.0) -> None:
-    stop = {"now": False}
-    signal.signal(signal.SIGTERM, lambda *_: stop.update(now=True))
+    """Claim and run jobs until SIGTERM. A lost database connection is not fatal: the worker
+    reconnects with backoff and carries on (review REL-07)."""
+    stop: dict[str, float | None] = {"at": None}
+    signal.signal(signal.SIGTERM, lambda *_: stop.update(at=time.monotonic()))
     last_maint = -MAINTENANCE_EVERY_S
-    with psycopg.connect(cfg.dsn) as conn:
-        while not stop["now"]:
-            if time.monotonic() - last_maint >= MAINTENANCE_EVERY_S:
-                last_maint = time.monotonic()
+    conn: psycopg.Connection[Any] | None = None
+    failures = 0
+
+    def reconnect() -> psycopg.Connection[Any]:
+        return psycopg.connect(cfg.dsn)
+
+    def wait(seconds: float) -> None:
+        end = time.monotonic() + seconds
+        while stop["at"] is None and time.monotonic() < end:
+            time.sleep(0.2)
+
+    try:
+        while stop["at"] is None:
+            try:
+                if conn is None or conn.closed:
+                    conn = reconnect()
+                    if failures:
+                        print(json.dumps({"event": "db_reconnected", "after_failures": failures}),
+                              flush=True)
+                    failures = 0
+                if time.monotonic() - last_maint >= MAINTENANCE_EVERY_S:
+                    last_maint = time.monotonic()
+                    try:
+                        maintenance(conn, cfg)
+                    except DB_ERRORS:
+                        raise
+                    except Exception as e:   # never let housekeeping stop audits
+                        conn.rollback()
+                        print(json.dumps({"event": "maintenance_failed",
+                                          "error": type(e).__name__}), flush=True)
+                job = queue.claim(conn, cfg.owner, cfg.lease_s)
+                if job is None:
+                    if once:
+                        return
+                    wait(idle_s)
+                    continue
+                started = time.monotonic()
+                info: dict[str, str] = {}
                 try:
-                    maintenance(conn, cfg)
-                except Exception as e:   # never let housekeeping stop audits
-                    conn.rollback()
-                    print(json.dumps({"event": "maintenance_failed",
-                                      "error": type(e).__name__}), flush=True)
-            job = queue.claim(conn, cfg.owner, cfg.lease_s)
-            if job is None:
+                    outcome = run_job(conn, cfg, job, info, stopping=lambda: stop["at"],
+                                      reconnect=reconnect)
+                except DB_ERRORS:
+                    log_job(job, "db_unavailable", "db_unavailable", started)
+                    raise
+                except queue.LeaseLost:
+                    log_job(job, "lease_lost", "lease_lost", started)
+                    continue
+                except Exception as e:
+                    log_job(job, "crashed", "worker_exception", started)
+                    try:   # a poison job must not crash the worker in a loop
+                        queue.fail(conn, job, cfg.owner,
+                                   f"internal worker error ({type(e).__name__})", True)
+                    except Exception:  # noqa: S110 - the lease will expire; the sweep handles it
+                        pass
+                    continue
+                log_job(job, outcome, info.get("category"), started)
                 if once:
                     return
-                time.sleep(idle_s)
-                continue
-            started = time.monotonic()
-            info: dict[str, str] = {}
-            try:
-                outcome = run_job(conn, cfg, job, info)
-            except Exception:
-                log_job(job, "crashed", "worker_exception", started)
-                raise
-            log_job(job, outcome, info.get("category"), started)
-            if once:
-                return
+            except DB_ERRORS as e:
+                if once:
+                    raise
+                failures += 1
+                delay = CONNECT_DELAYS_S[min(failures - 1, len(CONNECT_DELAYS_S) - 1)]
+                print(json.dumps({"event": "db_unavailable", "error": type(e).__name__,
+                                  "retry_in_s": delay}), flush=True)
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:  # noqa: S110 - already broken
+                        pass
+                    conn = None
+                wait(delay)
+    finally:
+        if conn is not None and not conn.closed:
+            conn.close()
 
 
 if __name__ == "__main__":
