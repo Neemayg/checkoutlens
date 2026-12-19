@@ -11,11 +11,28 @@ tar -tf "$BK" >/dev/null 2>&1 && fail "the backup is a readable tar, so it is no
 grep -q "PGDMP" "$BK" && fail "the backup contains a plaintext database dump"
 echo "PASS the backup file is not readable without the passphrase"
 
-OUT="$(bash scripts/restore.sh "$BK" cl_restore_test "$T/restored-artefacts" 2>&1)" \
+APP_OWNER="$($C exec -T api sh -c 'printf %s:%s "$(id -u)" "$(id -g)"')"
+[[ "$APP_OWNER" =~ ^[0-9]+:[0-9]+$ ]] || fail "could not read the app user's uid:gid ($APP_OWNER)"
+OUT="$(CL_ARTEFACT_OWNER="$APP_OWNER" bash scripts/restore.sh "$BK" cl_restore_test "$T/restored-artefacts" 2>&1)" \
   || { echo "$OUT" | tail -5; fail "restore into a new database failed"; }
 echo "$OUT" | tail -4
 echo "$OUT" | grep -q "RESTORE OK" || fail "restore did not report success"
 echo "PASS restore: row counts, migrations and artefact hashes match"
+
+# REL-10: the restored artefacts must be usable by the app's own user, not just by the operator.
+echo "== restored artefacts are readable and writable by the app user =="
+APP_IMAGE="$(docker inspect -f '{{.Image}}' "$($C ps -q api)")"
+FIRST="$($C exec -T db sh -c 'psql -U "$POSTGRES_USER" -d cl_restore_test -qAt -c "SELECT path FROM artefacts ORDER BY path LIMIT 1"' | head -1)"
+[ -n "$FIRST" ] || fail "the restored database lists no artefacts to read"
+docker run --rm --network none --user "$APP_OWNER" --read-only --cap-drop ALL \
+  -v "$T/restored-artefacts:/artefacts:ro" --entrypoint python3 "$APP_IMAGE" \
+  -c 'import sys; open("/artefacts/" + sys.argv[1], "rb").read(16)' "$FIRST" \
+  || fail "the app user cannot read the restored artefact $FIRST"
+docker run --rm --network none --user "$APP_OWNER" --read-only --cap-drop ALL \
+  -v "$T/restored-artefacts:/artefacts" --entrypoint python3 "$APP_IMAGE" \
+  -c 'import os; os.makedirs("/artefacts/_write_probe/a1"); os.rmdir("/artefacts/_write_probe/a1"); os.rmdir("/artefacts/_write_probe")' \
+  || fail "the app user cannot create run directories in the restored artefacts"
+echo "PASS the restored artefacts are readable and writable by the app user"
 
 echo "== restored database: ownership and role privileges (change D) =="
 role_sql() {  # $1 role, $2 SQL; echoes "ok" or "denied"
@@ -49,5 +66,32 @@ PY
 bash scripts/restore.sh "$T/tampered.tar.gpg" cl_restore_bad2 "$T/bad2" >/dev/null 2>&1 \
   && fail "restore accepted a damaged backup"
 echo "PASS a damaged backup is refused"
-$C exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "DROP DATABASE IF EXISTS cl_restore_test" -c "DROP DATABASE IF EXISTS cl_restore_bad" -c "DROP DATABASE IF EXISTS cl_restore_bad2"' >/dev/null
+
+# REL-06: a missing sidecar checksum is refused, and a backup is consistent while audits write.
+mkdir -p "$T/nosum" && cp "$BK" "$T/nosum/b.tar.gpg"
+bash scripts/restore.sh "$T/nosum/b.tar.gpg" cl_restore_bad3 "$T/bad3" >/dev/null 2>&1 \
+  && fail "restore accepted a backup with no .sha256 next to it"
+echo "PASS a backup without its checksum file is refused"
+QA=$(queue_audit smoke-backup-live) || fail "queue an audit to run during a backup"
+await_running "$QA"
+BK2="$(bash scripts/backup.sh "$T/backups2" | tail -1)" || fail "a backup taken while an audit runs failed"
+CL_ARTEFACT_OWNER="$APP_OWNER" bash scripts/restore.sh "$BK2" cl_restore_live "$T/live-artefacts" >/dev/null 2>&1 \
+  || fail "a backup taken while an audit was running did not restore"
+echo "PASS a backup taken while an audit was running restores cleanly"
+[ "$(wait_status "$QA")" = succeeded ] || fail "the audit that ran during the backup did not finish"
+
+# REL-06: evidence that vanished before its time is reported, never relabelled as expired.
+GONE="$($C exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qAt -c "SELECT path FROM artefacts WHERE expires_at > now() ORDER BY path LIMIT 1"' | head -1)"
+[ -n "$GONE" ] || fail "no unexpired artefact to remove for the loss test"
+$C exec -T worker rm -f "/artefacts/$GONE" || fail "could not remove the artefact file"
+rc=0; BK3="$(bash scripts/backup.sh "$T/backups3" 2>/dev/null | tail -1)" || rc=$?
+[ "$rc" = 3 ] || fail "a backup with lost evidence should exit 3, got $rc"
+[ -s "$BK3" ] || fail "the backup with lost evidence was not written"
+bash scripts/restore.sh "$BK3" cl_restore_loss "$T/loss1" >/dev/null 2>&1 \
+  && fail "restore reported OK although evidence was lost"
+CL_RESTORE_ACCEPT_LOSS=1 bash scripts/restore.sh "$BK3" cl_restore_loss2 "$T/loss2" >/dev/null 2>&1 \
+  || fail "restore refused even though the operator accepted the loss"
+echo "PASS lost evidence: the backup exits 3, restore fails unless the loss is accepted explicitly"
+
+$C exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "DROP DATABASE IF EXISTS cl_restore_test" -c "DROP DATABASE IF EXISTS cl_restore_bad" -c "DROP DATABASE IF EXISTS cl_restore_bad2" -c "DROP DATABASE IF EXISTS cl_restore_bad3" -c "DROP DATABASE IF EXISTS cl_restore_live" -c "DROP DATABASE IF EXISTS cl_restore_loss" -c "DROP DATABASE IF EXISTS cl_restore_loss2"' >/dev/null
 rm -rf "$T"

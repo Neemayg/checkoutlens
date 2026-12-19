@@ -16,6 +16,8 @@ LIVE="$($COMPOSE exec -T db sh -c 'printf %s "$POSTGRES_DB"')"
 if [ -f "$FILE.sha256" ]; then
   (cd "$(dirname "$FILE")" && sha256sum -c --quiet "$(basename "$FILE").sha256") \
     || die "the encrypted file does not match its checksum (damaged or tampered)"
+elif [ "${CL_RESTORE_WITHOUT_SIDECAR:-}" != 1 ]; then
+  die "no $FILE.sha256 next to the backup; copy it with the backup (or set CL_RESTORE_WITHOUT_SIDECAR=1 if you accept that the file is not checked against it)"
 fi
 umask 077
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
@@ -28,6 +30,16 @@ for name, want in m["sha256"].items():
     assert hashlib.sha256(open(f"{w}/{name}", "rb").read()).hexdigest() == want, name
 PY
 mkdir -p "$ADIR"; tar -C "$ADIR" -xf "$WORK/artefacts.tar"
+# The API and worker run as the container user (pwuser), not as whoever runs this script. Without
+# this the restored evidence is unreadable and the worker cannot create run directories
+# (review finding REL-10). CL_ARTEFACT_OWNER is "uid:gid" of that user; see docs/backup-recovery.md.
+if [ -n "${CL_ARTEFACT_OWNER:-}" ]; then
+  [[ "$CL_ARTEFACT_OWNER" =~ ^[0-9]+:[0-9]+$ ]] || die "CL_ARTEFACT_OWNER must look like 1001:1001"
+  if [ "$(id -u)" = 0 ]; then chown -R "$CL_ARTEFACT_OWNER" "$ADIR"; else sudo chown -R "$CL_ARTEFACT_OWNER" "$ADIR"; fi
+else
+  echo "NOTE: CL_ARTEFACT_OWNER is not set: the restored files belong to $(id -un). The services run as a" >&2
+  echo "      different user and will not be able to read them until you chown -R them (docs/backup-recovery.md)." >&2
+fi
 $COMPOSE exec -T db sh -c 'createdb -U "$POSTGRES_USER" -O cl_migrator "$0"' "$NEWDB"
 $COMPOSE exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$0" --no-owner --role=cl_migrator --exit-on-error' "$NEWDB" < "$WORK/db.dump" \
   || { $COMPOSE exec -T db sh -c 'dropdb -U "$POSTGRES_USER" "$0"' "$NEWDB"; die "pg_restore failed; scratch database removed"; }
@@ -43,14 +55,20 @@ PY
 echo "SELECT path || ' ' || sha256 FROM artefacts;" | psql_db "$NEWDB" | python3 -c '
 import hashlib, json, os, sys
 root, manifest = sys.argv[1], json.load(open(sys.argv[2]))
-absent = set(manifest["artefact_rows_without_file"]); bad = 0; n = 0
+absent = set(manifest["artefact_rows_expired_without_file"]); bad = 0; n = 0
+lost = set(manifest["artefact_rows_lost"])
+accept = os.environ.get("CL_RESTORE_ACCEPT_LOSS") == "1"
 for line in sys.stdin.read().splitlines():
     path, want = line.rsplit(" ", 1)
     if path in absent:
-        continue            # the file was already gone when the backup was taken
+        continue            # retention had already removed it, on schedule
+    if path in lost and accept:
+        continue            # the backup said this evidence was already lost; the operator accepted that
     n += 1; p = os.path.join(root, path)
     if not os.path.isfile(p) or hashlib.sha256(open(p, "rb").read()).hexdigest() != want:
         bad += 1; print("artefact mismatch:", path, file=sys.stderr)
-print(f"{n} artefact file(s) checked, {bad} mismatch(es), {len(absent)} already absent at backup time")
+note = " (accepted)" if lost and accept else ""
+print(f"{n} artefact file(s) checked, {bad} mismatch(es), {len(absent)} expired and absent, "
+      f"{len(lost)} recorded as lost{note}")
 sys.exit(1 if bad else 0)' "$ADIR" "$WORK/manifest.json" || die "artefact files do not match the recorded hashes"
 echo "RESTORE OK: database '$NEWDB', artefacts in '$ADIR'"
