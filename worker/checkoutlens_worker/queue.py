@@ -35,8 +35,13 @@ UPDATE jobs SET state = 'leased', lease_owner = %(owner)s,
                 heartbeat_at = now(), attempt = attempt + 1
 WHERE id = (
     SELECT id FROM jobs
-    WHERE state = 'queued'
-       OR (state = 'leased' AND lease_until < now() AND attempt < max_attempts)
+    WHERE (state = 'queued'
+           OR (state = 'leased' AND lease_until < now() AND attempt < max_attempts))
+      -- Skip targets that already have another leased job: the one-active-per-target index
+      -- would reject the update (review finding REL-03). That job is reclaimed or swept first.
+      AND NOT EXISTS (SELECT 1 FROM jobs j2
+                      WHERE j2.target_id = jobs.target_id AND j2.state = 'leased'
+                        AND j2.id <> jobs.id)
     ORDER BY created_at
     FOR UPDATE SKIP LOCKED
     LIMIT 1)
@@ -94,6 +99,15 @@ def enqueue(conn: psycopg.Connection[Any], *, target_id: str, journey_id: str,
 
 
 def claim(conn: psycopg.Connection[Any], owner: str, lease_s: int = LEASE_S) -> Job | None:
+    """The next runnable job, or None. A race with another worker on the same target ends in
+    None, not an exception (the caller simply polls again)."""
+    try:
+        return _claim(conn, owner, lease_s)
+    except psycopg.errors.UniqueViolation:
+        return None
+
+
+def _claim(conn: psycopg.Connection[Any], owner: str, lease_s: int) -> Job | None:
     with conn.transaction():
         conn.execute(SQL_SWEEP_EXHAUSTED)
         row = conn.execute(SQL_CLAIM, {"owner": owner, "lease": lease_s}).fetchone()

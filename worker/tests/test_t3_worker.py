@@ -213,6 +213,24 @@ def test_t3_27_idempotency_key(conn: psycopg.Connection[Any], target: str) -> No
     assert _one(conn, "SELECT count(*) FROM jobs")[0] == 1
 
 
+def test_review_rel03_claim_skips_a_target_that_is_already_leased(
+        conn: psycopg.Connection[Any], target: str) -> None:
+    """Two jobs for one target: while the first is leased, a second worker's claim returns
+    None (it does not raise on the one-active-per-target index), and once the lease expires
+    the first job is reclaimed before the second starts."""
+    first = _enqueue(conn, "pl-basic-checkout", key="rel03-a")
+    second = _enqueue(conn, "pl-basic-checkout", key="rel03-b")
+    j1 = queue.claim(conn, "worker-1")
+    assert j1 is not None and j1.run_id == first
+    assert queue.claim(conn, "worker-2") is None  # same target is busy: no crash, no job
+    with conn.transaction():
+        conn.execute("UPDATE jobs SET lease_until = now() - interval '1 second' WHERE id = %s",
+                     (j1.id,))
+    again = queue.claim(conn, "worker-2")
+    assert again is not None and again.run_id == first and again.attempt == 2
+    assert _one(conn, "SELECT state FROM jobs WHERE run_id = %s", second)[0] == "queued"
+
+
 def test_t3_28_run_timeout(conn: psycopg.Connection[Any], target: str, tmp_path: Path) -> None:
     run_id = _enqueue(conn, "pl-basic-checkout")
     started = time.monotonic()
@@ -249,6 +267,33 @@ def test_t3_22_expiry_and_delete_leave_no_files(conn: psycopg.Connection[Any], t
     assert not (tmp_path / str(run_id)).exists()
     for table in ("audit_runs", "jobs", "audit_steps", "artefacts", "guard_events", "device_runs"):
         assert _one(conn, f"SELECT count(*) FROM {table}")[0] == 0, table  # noqa: S608
+
+
+def test_worker_itself_runs_evidence_retention(conn: psycopg.Connection[Any], target: str,
+                                               tmp_path: Path) -> None:
+    """Review finding REL-01: expiry must happen without anyone calling cleanup by hand."""
+    run_id = _enqueue(conn, "pl-basic-checkout")
+    w = _worker(tmp_path, JOURNEYS)
+    try:
+        _wait(lambda: _job(conn, run_id)[0] == "done", timeout=90, what="job done")
+    finally:
+        _stop(w)
+    paths = [p for (p,) in conn.execute("SELECT path FROM artefacts WHERE run_id = %s",
+                                        (run_id,))]
+    conn.commit()
+    assert paths
+    expired = paths[0]
+    with conn.transaction():
+        conn.execute("UPDATE artefacts SET expires_at = now() - interval '1 day' WHERE path = %s",
+                     (expired,))
+    w = _worker(tmp_path, JOURNEYS, CL_MAINTENANCE_EVERY_S="1")
+    try:
+        _wait(lambda: _one(conn, "SELECT count(*) FROM artefacts WHERE path = %s", expired)[0]
+              == 0, timeout=30, what="expired artefact removed by the worker")
+    finally:
+        _stop(w)
+    assert not (tmp_path / expired).exists()
+    assert all((tmp_path / p).is_file() for p in paths[1:])
 
 
 def test_t3_17_no_secret_in_any_db_row(conn: psycopg.Connection[Any], target: str,
