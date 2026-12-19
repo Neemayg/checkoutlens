@@ -25,6 +25,7 @@ class _Site(ThreadingHTTPServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
         self.seen: list[tuple[str, str]] = []
+        self.hits: dict[str, int] = {}
 
     @property
     def netloc(self) -> str:
@@ -57,7 +58,17 @@ class _Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         if n:
             self.rfile.read(n)
-        if path == "/chain/a":
+        self.server.hits[path] = self.server.hits.get(path, 0) + 1
+        if path == "/flip":
+            self._redirect(302, "/flip-next")
+        elif path == "/flip-next":
+            # A hostile server: harmless to the guard's own probe (first request), then a
+            # redirect to a deny-listed path for the browser's real request (second).
+            if self.server.hits[path] == 1:
+                self._page("<title>fine</title>probe sees this")
+            else:
+                self._redirect(302, "/api/pay")
+        elif path == "/chain/a":
             self._redirect(302, "/chain/b")
         elif path == "/chain/b":
             self._redirect(302, "/chain/final")
@@ -110,12 +121,14 @@ def site() -> Iterator[_Site]:
 
 
 def _guarded(browser: Browser, site: _Site, allow: list[AllowRequest] | None = None,
-             expect: str | None = ".*") -> tuple[RequestGuard, Page]:
+             expect: str | None = ".*", cdp: bool = True) -> tuple[RequestGuard, Page]:
     ctx = new_context(browser, "desktop_1366")
     guard = RequestGuard(frozenset({site.netloc}))
     guard.install(ctx)
     page = ctx.new_page()
     guard.watch_page(page)
+    if cdp:
+        guard.watch_cdp(page)
     guard.begin_step(0, allow or [], expect, False)
     return guard, page
 
@@ -253,3 +266,42 @@ def test_a_websocket_is_neutralised(browser: Browser) -> None:
         srv.close()
         site.shutdown()
         site.server_close()
+
+
+def test_a_browser_level_check_closes_the_probe_versus_browser_gap(browser: Browser,
+                                                                   site: _Site) -> None:
+    """Review follow-up (20 Dec): the probe checks a copy of the chain. A server that answers the
+    browser's real request differently (here: a redirect to a deny-listed path) must still be
+    stopped before the browser follows it. Reproduced first with the browser-level layer off."""
+    guard, page = _guarded(browser, site, cdp=False)
+    _go(page, f"http://{site.netloc}/flip")
+    page.wait_for_timeout(500)
+    reproduced = "/api/pay" in _paths(site)       # the gap exists without the new layer
+    site.seen.clear()
+    site.hits.clear()
+    guard, page = _guarded(browser, site, cdp=True)
+    assert not _go(page, f"http://{site.netloc}/flip")
+    page.wait_for_timeout(500)
+    assert "/api/pay" not in _paths(site), site.seen
+    assert any("browser redirect" in e.detail for e in guard.events), guard.events
+    assert guard.aborted is not None
+    assert reproduced, "the pre-fix gap was not reproduced; the test no longer proves anything"
+
+
+def test_a_browser_level_check_blocks_a_307_post_replay_on_its_own(browser: Browser,
+                                                                  site: _Site) -> None:
+    guard, page = _guarded(browser, site, allow=[AllowRequest(method="POST", path="^/post-307$")])
+    _go(page, f"http://{site.netloc}/form-307")
+    page.wait_for_timeout(500)
+    assert ("POST", "/cart/next") not in site.seen
+    assert any(e.kind == "denied_method" for e in guard.events)
+
+
+def test_a_popup_and_frame_navigations_are_also_paused(browser: Browser, site: _Site) -> None:
+    """A redirect chain inside an iframe is judged too."""
+    guard, page = _guarded(browser, site)
+    page.goto(f"http://{site.netloc}/chain/final")
+    page.evaluate("u => { const f = document.createElement('iframe'); f.src = u;"
+                  " document.body.appendChild(f); }", f"http://{site.netloc}/to-pay-1")
+    page.wait_for_timeout(800)
+    assert "/api/pay" not in _paths(site), site.seen

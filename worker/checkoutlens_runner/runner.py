@@ -100,6 +100,7 @@ class DeviceRun:
         self.guard.install(self.context)
         self.page: Page = self.context.new_page()
         self.guard.watch_page(self.page)
+        self.guard.watch_cdp(self.page)
         self.page.on("response", self.netlog.on_response)
         self.result = DeviceResult(device=device)
         self._next_wall_check = 0.0
@@ -171,6 +172,7 @@ class DeviceRun:
         guard.install(ctx)
         page = ctx.new_page()
         guard.watch_page(page)
+        guard.watch_cdp(page)
         if clock_at is not None:
             page.clock.install(time=clock_at)
         return ctx, guard, page

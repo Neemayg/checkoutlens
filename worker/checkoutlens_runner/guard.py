@@ -11,10 +11,17 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urljoin, urlsplit
 
-from playwright.sync_api import BrowserContext, Frame, Page, Route, WebSocketRoute
+from playwright.sync_api import (
+    BrowserContext,
+    CDPSession,
+    Frame,
+    Page,
+    Route,
+    WebSocketRoute,
+)
 
 from .journey import AllowRequest
 from .policy import Allowed, Verdict, decide, relative_path
@@ -117,6 +124,56 @@ class RequestGuard:
         """Watch the runner's own page; any page opened after it is a popup."""
         page.on("framenavigated", self._on_navigated)
         page.context.on("page", self._on_page)
+
+    def watch_cdp(self, page: Page) -> None:
+        """Browser-level redirect enforcement (closes the time-of-check gap in _forward).
+
+        Chromium follows redirects inside its network stack and never calls route handlers for
+        later hops, so the probe in _forward checks a *copy* of the chain, not what the browser
+        will actually do. This pauses every response of the page *before the browser acts on it*
+        (CDP Fetch domain, response stage) and applies the same destination policy to the real
+        Location header. A blocked hop is failed there, so the next request is never sent, even
+        if the server answered differently than it did to the probe. Fail closed on any error.
+        Covers the page and its same-process frames; popups are closed; cross-process frames and
+        workers are still covered by the route handler and the egress proxy (see docs).
+        """
+        cdp = page.context.new_cdp_session(page)
+
+        def paused(ev: dict[str, Any]) -> None:
+            try:
+                self._on_paused(cdp, ev)
+            except Exception as e:  # noqa: BLE001 - fail closed
+                self.record("blocked_request", f"guard error: {type(e).__name__}")
+                try:
+                    cdp.send("Fetch.failRequest", {"requestId": ev["requestId"],
+                                                   "errorReason": "BlockedByClient"})
+                except Exception:  # noqa: S110 - the request may already be gone
+                    pass
+
+        cdp.on("Fetch.requestPaused", paused)
+        cdp.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Response"}]})
+
+    def _on_paused(self, cdp: CDPSession, ev: dict[str, Any]) -> None:
+        rid = ev["requestId"]
+        status = ev.get("responseStatusCode")
+        headers = {h["name"].lower(): h["value"] for h in ev.get("responseHeaders") or []}
+        location = headers.get("location")
+        if status not in REDIRECT_CODES or not location:
+            cdp.send("Fetch.continueResponse", {"requestId": rid})
+            return
+        req = ev["request"]
+        method = _method_after_redirect(str(req["method"]).upper(), int(status))
+        target = urljoin(str(req["url"]), location)
+        verdict = decide(method, target, self.allowed_hosts, (), self.path_prefix)
+        if verdict == "allow" and method not in SAFE_METHODS:
+            verdict = "denied_method"
+        if verdict == "allow":
+            cdp.send("Fetch.continueResponse", {"requestId": rid})
+            return
+        kind: GuardKind = ("unexpected_nav" if verdict == "blocked_host"
+                           and ev.get("resourceType") == "Document" else verdict)
+        self.record(kind, f"browser redirect to {method} {redact_url(target)}")
+        cdp.send("Fetch.failRequest", {"requestId": rid, "errorReason": "BlockedByClient"})
 
     def _on_route(self, route: Route) -> None:
         try:
