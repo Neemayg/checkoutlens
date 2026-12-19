@@ -29,4 +29,26 @@ assert not b.get("ports") and not b.get("volumes"), "browser must publish nothin
 assert set(b["networks"]) == {"runner_net", "ctl_net"}, "browser networks"
 assert "runner_net" not in cfg["services"]["worker"]["networks"], "worker must not sit on runner_net"
 PY
+
+# The edge itself: ask the pinned Caddy image to parse and validate the Caddyfile (review SEC-05).
+# Nothing is started; the image tag is read from the compose file so the check follows the pin.
+EDGE_IMAGE="$(python3 - "$out" <<'PY'
+import sys, yaml
+print(yaml.safe_load(sys.argv[1])["services"]["edge"]["image"])
+PY
+)"
+docker run --rm -e CL_EDGE_HOST=checkoutlens.example.test \
+  -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$EDGE_IMAGE" \
+  caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/caddy-validate.txt 2>&1 \
+  || { cat /tmp/caddy-validate.txt; fail "Caddyfile did not validate"; }
+# And it must still redact credentials: the adapted config must carry both delete filters.
+docker run --rm -e CL_EDGE_HOST=checkoutlens.example.test \
+  -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$EDGE_IMAGE" \
+  caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile 2>/dev/null > /tmp/caddy-adapted.json
+python3 - <<'PY' || fail "Caddy log filter does not delete Authorization and Cookie"
+import json
+text = json.dumps(json.load(open("/tmp/caddy-adapted.json")))
+assert "request>headers>Authorization" in text and "request>headers>Cookie" in text
+assert '"delete"' in text
+PY
 echo "deploy config ok"

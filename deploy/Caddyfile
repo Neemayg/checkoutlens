@@ -17,11 +17,14 @@
 	}
 	log {
 		output stdout
-		format json
-		# Never log the Authorization header or cookies.
+		# Never log the Authorization header or cookies (review SEC-05: this block used an
+		# invalid filter form before; Caddy's syntax is `<field> delete` inside `fields`).
 		format filter {
-			request delete headers>Authorization
-			request delete headers>Cookie
+			wrap json
+			fields {
+				request>headers>Authorization delete
+				request>headers>Cookie delete
+			}
 		}
 	}
 }
