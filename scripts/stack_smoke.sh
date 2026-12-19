@@ -11,6 +11,8 @@ for v in CL_MIGRATOR_DB_PASSWORD CL_API_DB_PASSWORD CL_WORKER_DB_PASSWORD; do
 done
 export CL_BROWSER_TOKEN="${CL_BROWSER_TOKEN:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 48)}"
 export CL_ADMIN_TOKEN="${CL_ADMIN_TOKEN:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 48)}"
+# Targets are operator-managed: seeding one uses the owner role, not the worker's (change D).
+OWNER_DSN="$(printf 'postgresql://%s:%s@db:5432/%s' cl_migrator "$CL_MIGRATOR_DB_PASSWORD" "${POSTGRES_DB:-checkoutlens}")"
 C="docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack"
 API=http://127.0.0.1:8080
 AUTH="Authorization: Bearer $CL_ADMIN_TOKEN"
@@ -36,7 +38,7 @@ echo "== build and start =="
 $C up -d --build --wait > /tmp/stack-up.log 2>&1 || { tail -30 /tmp/stack-up.log; note "up: $(tail -8 /tmp/stack-up.log)"; fail "stack did not start"; }
 
 echo "== register the PatternLab target =="
-$C exec -T -e DATABASE_URL="postgresql://cl_migrator:${CL_MIGRATOR_DB_PASSWORD}@db:5432/${POSTGRES_DB:-checkoutlens}" \
+$C exec -T -e DATABASE_URL="$OWNER_DSN" \
   worker python3 /repo/scripts/seed_patternlab_target.py http://patternlab:3000 \
   || fail "seed target"
 
