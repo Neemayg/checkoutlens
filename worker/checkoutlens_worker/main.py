@@ -27,7 +27,7 @@ import psycopg
 
 from checkoutlens_runner.journey import load_journey
 
-from . import queue
+from . import queue, retention
 from .execute import EXIT_DENIED, EXIT_INFRA, EXIT_OK
 from .retention import cleanup_incomplete_attempt
 from .scenario_ids import SCENARIO_JOURNEY_ID
@@ -160,7 +160,7 @@ def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job,
         err = scrub((child.stderr.read() if child.stderr else "").strip())[-300:]
         try:
             if child.returncode == EXIT_OK:
-                queue.commit_result(conn, job, cfg.owner, json.loads(out_path.read_text()))
+                queue.commit_result(conn, job, cfg.owner, json.loads(scrub(out_path.read_text())))
                 return "committed"
             cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
             if child.returncode == EXIT_DENIED:
@@ -190,11 +190,32 @@ def log_job(job: queue.Job, outcome: str, category: str | None, started: float) 
     return line
 
 
+MAINTENANCE_EVERY_S = float(os.environ.get("CL_MAINTENANCE_EVERY_S", "600"))
+
+
+def maintenance(conn: psycopg.Connection[Any], cfg: Config) -> None:
+    """Evidence retention (review finding REL-01): delete expired artefacts and their files,
+    and attempt directories no committed run uses. Runs between jobs, never during one."""
+    expired = retention.cleanup_expired(conn, cfg.artefact_root)
+    orphans = retention.cleanup_orphans(conn, cfg.artefact_root, min_age_s=900)
+    print(json.dumps({"event": "maintenance", "expired_artefacts": expired,
+                      "orphan_attempt_dirs": orphans}), flush=True)
+
+
 def serve(cfg: Config, once: bool = False, idle_s: float = 1.0) -> None:
     stop = {"now": False}
     signal.signal(signal.SIGTERM, lambda *_: stop.update(now=True))
+    last_maint = -MAINTENANCE_EVERY_S
     with psycopg.connect(cfg.dsn) as conn:
         while not stop["now"]:
+            if time.monotonic() - last_maint >= MAINTENANCE_EVERY_S:
+                last_maint = time.monotonic()
+                try:
+                    maintenance(conn, cfg)
+                except Exception as e:   # never let housekeeping stop audits
+                    conn.rollback()
+                    print(json.dumps({"event": "maintenance_failed",
+                                      "error": type(e).__name__}), flush=True)
             job = queue.claim(conn, cfg.owner, cfg.lease_s)
             if job is None:
                 if once:

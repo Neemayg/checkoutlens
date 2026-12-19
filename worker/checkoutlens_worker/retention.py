@@ -2,6 +2,7 @@
 an audit removes its rows and its files; files of incomplete attempts are removed."""
 
 import shutil
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -33,8 +34,10 @@ def cleanup_expired(conn: psycopg.Connection[Any], root: Path) -> int:
     return len(rows)
 
 
-def cleanup_orphans(conn: psycopg.Connection[Any], root: Path) -> int:
-    """Remove attempt directories that hold no committed run's files."""
+def cleanup_orphans(conn: psycopg.Connection[Any], root: Path, min_age_s: float = 0) -> int:
+    """Remove attempt directories that hold no committed run's files. Directories touched in
+    the last `min_age_s` seconds are left alone, so another worker's in-progress attempt that
+    started after the job snapshot below is not removed."""
     keep = {(str(r), f"a{a}") for r, a in conn.execute(
         "SELECT id, completed_attempt FROM audit_runs WHERE completed_attempt IS NOT NULL")}
     active = {str(r) for (r,) in conn.execute(
@@ -47,6 +50,8 @@ def cleanup_orphans(conn: psycopg.Connection[Any], root: Path) -> int:
         if not run_dir.is_dir() or run_dir.name in active:
             continue
         for att in run_dir.iterdir():
+            if min_age_s and time.time() - att.stat().st_mtime < min_age_s:
+                continue
             if (run_dir.name, att.name) not in keep:
                 shutil.rmtree(att, ignore_errors=True)
                 removed += 1
