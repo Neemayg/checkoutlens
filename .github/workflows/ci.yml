@@ -74,13 +74,14 @@ jobs:
           docker build -f docker/patternlab.Dockerfile -t cl-scan/patternlab .
       - name: Trivy scan
         run: |
+          mkdir -p trivy-out
           for i in api worker browser patternlab; do
-            echo "== cl-scan/$i"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-              -v "$HOME/.cache/trivy:/root/.cache/" \
-              ghcr.io/aquasecurity/trivy:0.58.1 image --scanners vuln \
-              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "cl-scan/$i"
+              -v "$PWD/trivy-out:/out" ghcr.io/aquasecurity/trivy:0.58.1 image \
+              --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --no-progress \
+              --format json --output "/out/$i.json" "cl-scan/$i"
           done
+          python3 scripts/trivy_summary.py trivy-out
 
   secret-scan:
     runs-on: ubuntu-latest
