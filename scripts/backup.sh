@@ -40,9 +40,17 @@ json.dump({"format": 1, "created_utc": datetime.datetime.now(datetime.UTC).isofo
 PY
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FILE="$OUT/cl-backup-$STAMP.tar.gpg"
+# Written under a temporary name and moved into place only when complete, with its checksum
+# written first: an interrupted run never leaves a file that looks like a finished backup.
+PART="$FILE.partial"
+trap 'rm -rf "$WORK" "$PART" "$PART.sha256"' EXIT
 tar -C "$WORK" -cf - db.dump artefacts.tar manifest.json \
   | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$PASS" \
-        --symmetric --cipher-algo AES256 --compress-algo none -o "$FILE"
-(cd "$OUT" && sha256sum "$(basename "$FILE")" > "$(basename "$FILE").sha256")
-chmod 600 "$FILE" "$FILE.sha256"
+        --symmetric --cipher-algo AES256 --compress-algo none -o "$PART"
+sync "$PART" 2>/dev/null || sync
+SUM="$(sha256sum "$PART" | cut -d' ' -f1)"
+printf '%s  %s\n' "$SUM" "$(basename "$FILE")" > "$PART.sha256"
+chmod 600 "$PART" "$PART.sha256"
+mv "$PART.sha256" "$FILE.sha256"
+mv "$PART" "$FILE"
 echo "$FILE"

@@ -4,11 +4,14 @@
     python3 scripts/backup_retention.py backups            # dry run: prints what it would delete
     python3 scripts/backup_retention.py backups --apply    # deletes (and the matching .sha256)
 
-Defaults: 7 daily, 4 weekly, 6 monthly. The newest backup is always kept, and nothing is
-deleted if the directory holds a file whose name this script does not recognise.
+Defaults: 7 daily, 4 weekly, 6 monthly. Only verified backups (a matching .sha256 next to them)
+count; an unverified file is never kept in place of a verified one and is reported, not deleted.
+Nothing is deleted if the directory holds a file whose name this script does not recognise, or if
+the newest backup is unverified (fix that first).
 """
 
 import argparse
+import hashlib
 import re
 import sys
 from datetime import datetime
@@ -42,6 +45,18 @@ def plan(
     return keep, {n for _, n in dated} - keep
 
 
+def verified(d: Path, name: str) -> bool:
+    side = d / (name + ".sha256")
+    if not side.is_file():
+        return False
+    want = side.read_text().split()[0] if side.read_text().split() else ""
+    h = hashlib.sha256()
+    with open(d / name, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest() == want
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("dir", type=Path)
@@ -55,7 +70,16 @@ def main() -> int:
     if unknown:
         print(f"refusing: unrecognised file(s) in {a.dir}: {unknown}", file=sys.stderr)
         return 2
-    keep, drop = plan(files, a.daily, a.weekly, a.monthly)
+    backups = [n for n in files if stamp(n)]
+    good = [n for n in backups if verified(a.dir, n)]
+    bad = sorted(set(backups) - set(good))
+    for n in bad:
+        print(f"unverified (no or wrong .sha256), left alone: {n}", file=sys.stderr)
+    if backups and max(backups) in bad:
+        print("refusing: the newest backup is unverified; check the backup job first",
+              file=sys.stderr)
+        return 3
+    keep, drop = plan(good, a.daily, a.weekly, a.monthly)
     for n in sorted(drop):
         print(("delete " if a.apply else "would delete ") + n)
         if a.apply:
