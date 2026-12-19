@@ -120,7 +120,15 @@ queue_audit() {  # $1 idempotency key
 W0=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q worker)")
 B0=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q browser)")
 CRASH=$(queue_audit smoke-crash-1) || fail "queue crash audit"
-sleep 4
+# Kill only once the audit is really running (review finding REL-08), then give the browser a
+# moment to be mid-navigation.
+for _ in $(seq 1 60); do
+  RS=$(curl -s -H "$AUTH" $API/v1/audits/$CRASH | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))')
+  [ "$RS" = running ] && break
+  sleep 1
+done
+[ "$RS" = running ] || fail "the crash audit never started running (status '$RS')"
+sleep 2
 # `docker kill` counts as a deliberate stop and suppresses the restart policy, so it would not
 # test recovery. Kill the container's main process from the host instead, as an OOM kill would.
 BPID="$(docker inspect -f '{{.State.Pid}}' "$($C ps -q browser)")"
@@ -138,10 +146,13 @@ B1=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q browser)")
 [ "$B0" != "$B1" ] || fail "the browser container was not actually restarted"
 S=$(wait_status "$CRASH")
 echo "audit interrupted by the crash ended as: $S"
-case "$S" in succeeded|failed|partial) ;; *) fail "the interrupted audit is stuck ($S)";; esac
+# Recovery means the retry succeeds on the restarted browser, not merely that the audit ends.
+[ "$S" = succeeded ] || fail "the interrupted audit did not recover (ended as '$S')"
+ATT=$(curl -s -H "$AUTH" $API/v1/audits/$CRASH | python3 -c 'import json,sys; print(json.load(sys.stdin).get("attempt"))')
+[ "$ATT" = 2 ] || fail "expected the crashed audit to finish on attempt 2, got '$ATT'"
 W1=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q worker)")
 [ "$W0" = "$W1" ] || fail "the worker container restarted because the browser crashed"
 AFTER=$(queue_audit smoke-crash-2) || fail "queue the follow-up audit"
 S2=$(wait_status "$AFTER")
 [ "$S2" = succeeded ] || fail "audit after the browser restart ended as '$S2'"
-echo "PASS the worker kept running, the interrupted audit reached '$S', and the next audit succeeded"
+echo "PASS the worker kept running, the interrupted audit was retried and succeeded on attempt 2, and the next audit succeeded"
