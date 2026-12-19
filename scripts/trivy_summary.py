@@ -31,7 +31,7 @@ def main(argv: list[str]) -> int:
             for v in res.get("Vulnerabilities") or []:
                 if v["VulnerabilityID"] in ok:
                     continue
-                where = res.get("Target", "?")
+                where = v.get("PkgPath") or res.get("Target", "?")
                 bad.append(f"{rep.stem}:{v['PkgName']}@{where} {v['InstalledVersion']} "
                            f"{v['VulnerabilityID']} {v['Severity']} fix={v.get('FixedVersion')}")
     for line in bad:
