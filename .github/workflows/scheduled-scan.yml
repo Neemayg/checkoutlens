@@ -1,0 +1,40 @@
+name: scheduled-supply-chain-scan
+# Weekly: rebuild the images, scan them for known vulnerabilities (including ones published since
+# the last push) and produce a CycloneDX bill of materials per image. Read-only: it changes nothing.
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+      - name: Build images
+        run: |
+          docker build -f docker/api.Dockerfile -t cl-scan/api .
+          docker build -f docker/runner.Dockerfile -t cl-scan/worker .
+          docker build -f docker/browser.Dockerfile -t cl-scan/browser .
+          docker build -f docker/patternlab.Dockerfile -t cl-scan/patternlab .
+      - name: Trivy scan and SBOM
+        run: |
+          mkdir -p trivy-out sbom
+          for i in api worker browser patternlab; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$PWD/trivy-out:/out" ghcr.io/aquasecurity/trivy:0.58.1 image \
+              --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --no-progress \
+              --format json --output "/out/$i.json" "cl-scan/$i"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$PWD/sbom:/out" ghcr.io/aquasecurity/trivy:0.58.1 image \
+              --format cyclonedx --no-progress --output "/out/$i.cdx.json" "cl-scan/$i"
+          done
+          python3 scripts/trivy_summary.py trivy-out
+      # The bill of materials is generated and its size reported here. Storing it as a download needs
+      # a SHA-pinned upload-artifact action, which could not be verified from the workspace.
+      - name: SBOM summary
+        run: |
+          for f in sbom/*.cdx.json; do
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sys.argv[1], len(d.get("components", [])), "components")' "$f"
+          done
