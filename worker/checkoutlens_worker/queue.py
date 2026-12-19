@@ -71,27 +71,36 @@ class Job:
     max_attempts: int
 
 
+class IdempotencyMismatch(Exception):
+    """The Idempotency-Key was already used for a different request."""
+
+
 class LeaseLost(Exception):
     """Another worker owns the job now; this attempt's results are discarded."""
 
 
 def enqueue(conn: psycopg.Connection[Any], *, target_id: str, journey_id: str,
             journey_version: int, devices: list[str], idempotency_key: str,
-            scenario_id: str | None = None) -> uuid.UUID:
-    """Create a run and its job, or return the existing run for the same key."""
+            scenario_id: str | None = None,
+            request_hash: str | None = None) -> uuid.UUID:
+    """Create a run and its job, or return the existing run for the same key.
+
+    If the key was first used with a different `request_hash`, raise IdempotencyMismatch."""
     with conn.transaction():
         row = conn.execute(
             """INSERT INTO audit_runs (id, target_id, journey_id, journey_version, scenario_id,
-                                       devices, idempotency_key)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)
+                                       devices, idempotency_key, request_hash)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (idempotency_key) DO NOTHING RETURNING id""",
             (uuid.uuid4(), target_id, journey_id, journey_version, scenario_id, devices,
-             idempotency_key)).fetchone()
+             idempotency_key, request_hash)).fetchone()
         if row is None:
-            existing = conn.execute("SELECT id FROM audit_runs WHERE idempotency_key = %s",
-                                    (idempotency_key,)).fetchone()
+            existing = conn.execute("SELECT id, request_hash FROM audit_runs "
+                                    "WHERE idempotency_key = %s", (idempotency_key,)).fetchone()
             if existing is None:  # the conflicting row was deleted in between
                 raise LookupError(f"no run for idempotency key {idempotency_key!r}")
+            if request_hash is not None and existing[1] not in (None, request_hash):
+                raise IdempotencyMismatch(idempotency_key)
             return uuid.UUID(str(existing[0]))
         run_id = uuid.UUID(str(row[0]))
         conn.execute("INSERT INTO jobs (id, run_id, target_id) VALUES (%s, %s, %s)",

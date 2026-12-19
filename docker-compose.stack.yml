@@ -108,6 +108,9 @@ services:
       browser: {condition: service_started}
     working_dir: /repo
     command: ["python3", "-m", "checkoutlens_worker.main"]
+    # A deploy lets a running audit finish for CL_SHUTDOWN_GRACE_S (60) before it is handed
+    # back; Docker must wait longer than that before it sends SIGKILL (review REL-07).
+    stop_grace_period: 90s
     # The code is in the image (docker/runner.Dockerfile); nothing from the host is mounted
     # except the evidence volume. Root filesystem read-only.
     read_only: true

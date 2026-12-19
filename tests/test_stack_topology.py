@@ -12,14 +12,39 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class _Reset:
+    """Compose's `!reset`: drop whatever the earlier files set for this key."""
+
+
+class _Override:
+    """Compose's `!override`: replace, do not merge, what the earlier files set."""
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+
+class _Loader(yaml.SafeLoader):
+    pass
+
+
+_Loader.add_constructor("!reset", lambda loader, node: _Reset())
+_Loader.add_constructor("!override", lambda loader, node: _Override(
+    loader.construct_sequence(node, deep=True) if isinstance(node, yaml.SequenceNode)
+    else loader.construct_mapping(node, deep=True)))
+
+
 def _load(*files: str) -> dict[str, Any]:
     merged: dict[str, Any] = {"services": {}, "networks": {}}
     for f in files:
-        d = yaml.safe_load((ROOT / f).read_text())
+        d = yaml.load((ROOT / f).read_text(), Loader=_Loader)  # noqa: S506 - safe subclass
         for name, svc in (d.get("services") or {}).items():
             cur = merged["services"].setdefault(name, {})
             for k, v in svc.items():
-                if isinstance(v, dict) and isinstance(cur.get(k), dict):
+                if isinstance(v, _Reset):
+                    cur.pop(k, None)
+                elif isinstance(v, _Override):
+                    cur[k] = v.value
+                elif isinstance(v, dict) and isinstance(cur.get(k), dict):
                     cur[k].update(v)
                 elif isinstance(v, list) and isinstance(cur.get(k), list):
                     cur[k] = cur[k] + [x for x in v if x not in cur[k]]
@@ -78,7 +103,27 @@ def test_deployment_overlay_does_not_widen_the_browser() -> None:
     cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
     assert _nets(cfg["services"]["browser"]) == {"runner_net", "ctl_net"}
     assert not cfg["services"]["browser"].get("ports")
-    assert _nets(cfg["services"]["edge"]) == {"edge_net"}
+    assert _nets(cfg["services"]["edge"]) == {"edge_net", "public_net"}
+
+
+def test_api_has_no_internet_route_in_the_deployment_overlay() -> None:
+    """Review SEC-11: the API holds the admin token and the database password, so every network
+    it joins is internal and it publishes nothing. Only the edge has a routable network."""
+    cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
+    api = cfg["services"]["api"]
+    assert _nets(api) == {"app_net", "edge_net"}
+    for n in _nets(api):
+        assert cfg["networks"][n].get("internal") is True, n
+    assert not api.get("ports")
+    routable = {n for n, d in cfg["networks"].items() if not d.get("internal")}
+    users = {name for name, svc in cfg["services"].items() if routable & _nets(svc)}
+    assert "api" not in users and "worker" not in users and "browser" not in users
+
+
+def test_worker_gets_time_to_finish_before_docker_kills_it() -> None:
+    """Review REL-07: stop_grace_period must exceed the worker's own shutdown grace (60 s)."""
+    svc = _load(*BASE)["services"]["worker"]
+    assert int(str(svc["stop_grace_period"]).rstrip("s")) > 60
 
 
 def test_worker_mounts_no_part_of_the_repository() -> None:

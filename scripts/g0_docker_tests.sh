@@ -24,11 +24,11 @@ echo "== T0.6: migrations up -> down -> up on a clean DB =="
 docker compose up -d --wait db
 psql_run() { docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-checkoutlens}" -d "${POSTGRES_DB:-checkoutlens}" -q "$@"; }
 for m in 0001_init.up 0002_runs.up 0003_evidence.up 0004_reviews.up 0005_eval.up \
-         0006_eval_batch_b.up 0007_guard_ws_indexes.up 0008_jobs_retry_backoff.up \
-         0008_jobs_retry_backoff.down 0007_guard_ws_indexes.down 0006_eval_batch_b.down 0005_eval.down 0004_reviews.down \
+         0006_eval_batch_b.up 0007_guard_ws_indexes.up 0008_jobs_retry_backoff.up 0009_idempotency_request_hash.up \
+         0009_idempotency_request_hash.down 0008_jobs_retry_backoff.down 0007_guard_ws_indexes.down 0006_eval_batch_b.down 0005_eval.down 0004_reviews.down \
          0003_evidence.down 0002_runs.down 0001_init.down \
          0001_init.up 0002_runs.up 0003_evidence.up 0004_reviews.up 0005_eval.up \
-         0006_eval_batch_b.up 0007_guard_ws_indexes.up 0008_jobs_retry_backoff.up; do
+         0006_eval_batch_b.up 0007_guard_ws_indexes.up 0008_jobs_retry_backoff.up 0009_idempotency_request_hash.up; do
   psql_run -f "/migrations/$m.sql"
 done
 n=$(psql_run -tA -c "select count(*) from information_schema.tables where table_schema = 'public'")

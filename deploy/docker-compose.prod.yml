@@ -9,8 +9,10 @@
 # What this adds or changes versus the local stack:
 #   - `edge` (Caddy): the only service that publishes ports; terminates TLS, strips any
 #     client-supplied X-Forwarded-For, adds the real address, forwards only to the API.
-#   - the API stays reachable from outside only through `edge`. The stack file's
-#     127.0.0.1:8080 publish remains (loopback only, for operator checks on the host).
+#   - the API stays reachable from outside only through `edge`. It sits on app_net and edge_net,
+#     both `internal`, so it has no route to the internet (review SEC-11); the stack file's
+#     127.0.0.1:8080 publish is removed here because publishing needs a routable network.
+#     Operator checks: `docker compose ... exec api python3 -c ...` or go through the edge.
 #   - the API trusts forwarded addresses only from the edge network (CL_TRUSTED_PROXIES).
 #   - the worker/browser still sits behind the Smokescreen *dev* profile: only PatternLab is
 #     reachable. Third-party targets stay disabled; this file does not change that.
@@ -37,24 +39,30 @@ services:
     networks:
       edge_net:
         ipv4_address: 172.30.10.2
-
+      public_net: {}                # the only non-internal network: 80/443 and ACME
   api:
     environment:
       CL_TRUSTED_PROXIES: 172.30.10.2/32
-    networks: [edge_net]          # merged with the stack file's app_net and web_net
+    ports: !reset []              # the loopback publish needs web_net, which has an internet route
+    networks: !override [app_net, edge_net]
     restart: unless-stopped
 
   worker:
     restart: unless-stopped
+    stop_grace_period: 90s   # > CL_SHUTDOWN_GRACE_S (60): a running audit finishes or is handed back
 
   db:
     restart: unless-stopped
 
 networks:
-  # Carries edge <-> API only. Pinned subnet so the API can trust exactly one address.
+  # Carries edge <-> API only. Internal: no route out. Pinned subnet so the API can trust
+  # exactly one address.
   edge_net:
+    internal: true
     ipam:
       config: [{subnet: 172.30.10.0/24}]
+  # The edge's own way to the outside world (published ports, certificate issuance).
+  public_net: {}
 
 volumes:
   caddy_data: {}

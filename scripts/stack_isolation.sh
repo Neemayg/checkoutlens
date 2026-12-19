@@ -14,6 +14,11 @@ def tcp(h, p):
         socket.create_connection((h, p), timeout=3).close(); return "open"
     except socket.gaierror: return "no-such-host"
     except OSError: return "blocked"
+def dns(h):
+    try:
+        socket.getaddrinfo(h, 443); return "resolved"
+    except socket.gaierror: return "no-such-host"
+    except OSError: return "error"
 def via_proxy(line):
     try:
         s = socket.create_connection(("proxy", 4750), timeout=8)
@@ -27,6 +32,7 @@ out = {
  "worker_5432": tcp("worker", 5432), "worker_8080": tcp("worker", 8080),
  "worker_4750": tcp("worker", 4750), "worker_9222": tcp("worker", 9222),
  "internet_443": tcp("1.1.1.1", 443), "internet_53": tcp("8.8.8.8", 53),
+ "dns_external": dns("example.com"), "dns_internal": dns("proxy"),
  "patternlab": tcp("patternlab", 3000), "proxy": tcp("proxy", 4750),
  "connect_example": via_proxy("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"),
  "get_example": via_proxy("GET http://example.com/ HTTP/1.1\r\nHost: example.com\r\n\r\n"),
@@ -48,6 +54,11 @@ for k in ("connect_example", "get_example", "connect_db", "connect_api", "connec
     if " 200" in r[k] or r[k].startswith("HTTP/1.1 2"): bad.append(f"proxy allowed {k}: {r[k]}")
 # Controls: the probe works, and the allowed route really is allowed.
 assert r["patternlab"] == "open" and r["proxy"] == "open", f"control failed: {r}"
+# SEC-12: the browser must not be able to resolve public names itself. On Docker Engine before 26
+# the embedded resolver forwarded external queries even from internal networks (a DNS channel).
+assert r["dns_internal"] == "resolved", f"DNS control failed (cannot resolve the proxy): {r}"
+if r["dns_external"] == "resolved":
+    bad.append("the browser container resolves public DNS names itself (Docker Engine older than 26?)")
 assert " 200" in r["connect_patternlab"], f"allowed route not allowed: {r['connect_patternlab']}"
 assert not bad, "; ".join(bad)
 print("PASS the browser cannot reach PostgreSQL, the API, the worker or the internet; the proxy refuses unapproved destinations")
@@ -159,7 +170,7 @@ echo "== browser crash: worker recovery =="
 wait_status() {  # $1 audit id; echoes the terminal status
   local s=""
   for _ in $(seq 1 120); do
-    s=$(curl -s -H "$AUTH" $API/v1/audits/$1 | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))')
+    s=$(curl -s -H "$AUTH" $API/v1/audits/$1 | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true)
     case "$s" in succeeded|failed|partial) break;; esac
     sleep 4
   done
@@ -209,3 +220,37 @@ AFTER=$(queue_audit smoke-crash-2) || fail "queue the follow-up audit"
 S2=$(wait_status "$AFTER")
 [ "$S2" = succeeded ] || fail "audit after the browser restart ended as '$S2'"
 echo "PASS the worker kept running, the interrupted audit was retried and succeeded on attempt 2, and the next audit succeeded"
+
+# The audit has just been run on a restarted browser; the same worker must also survive its
+# database restarting mid-audit and a deploy-style stop mid-audit (review finding REL-07).
+status_of() { curl -s -H "$AUTH" $API/v1/audits/$1 | python3 -c 'import json,sys; print(json.load(sys.stdin).get("status",""))' 2>/dev/null || true; }
+attempt_of() { curl -s -H "$AUTH" $API/v1/audits/$1 | python3 -c 'import json,sys; print(json.load(sys.stdin).get("attempt"))' 2>/dev/null || true; }
+await_running() {  # $1 audit id
+  local rs=""
+  for _ in $(seq 1 60); do rs=$(status_of "$1"); [ "$rs" = running ] && return 0; sleep 1; done
+  fail "audit $1 never started running (status '$rs')"
+}
+
+echo "== database restart mid-audit: the worker reconnects and the audit keeps its attempt =="
+W2=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q worker)")
+DBA=$(queue_audit smoke-dbrestart-1) || fail "queue the db-restart audit"
+await_running "$DBA"
+sleep 1
+$C restart db >/dev/null 2>&1 || fail "could not restart the database"
+S=$(wait_status "$DBA")
+[ "$S" = succeeded ] || fail "the audit running during a database restart ended as '$S'"
+[ "$(attempt_of "$DBA")" = 1 ] || fail "a database restart used up an attempt (attempt $(attempt_of "$DBA"))"
+W3=$(docker inspect -f '{{.State.StartedAt}}' "$($C ps -q worker)")
+[ "$W2" = "$W3" ] || fail "the worker container restarted because the database restarted"
+echo "PASS the worker rode out a database restart: audit succeeded on attempt 1 without a worker restart"
+
+echo "== deploy-style stop mid-audit: no attempt is lost =="
+STP=$(queue_audit smoke-stop-1) || fail "queue the stop audit"
+await_running "$STP"
+sleep 1
+$C stop worker >/dev/null 2>&1 || fail "could not stop the worker"
+$C up -d worker >/dev/null 2>&1 || fail "could not start the worker again"
+S=$(wait_status "$STP")
+[ "$S" = succeeded ] || fail "the audit interrupted by a worker stop ended as '$S'"
+[ "$(attempt_of "$STP")" = 1 ] || fail "a graceful stop used up an attempt (attempt $(attempt_of "$STP"))"
+echo "PASS a graceful worker stop mid-audit finished or released the audit without using an attempt"
