@@ -48,3 +48,15 @@ def test_allow_requests_relative_to_target_base() -> None:
     # The same path in another store under the same host is not allowed.
     other = "http://shop.test:8000/cart/add"
     assert decide("POST", other, hosts, ADD, "/s/sc-1") == "denied_method"
+
+
+# Review finding SEC-07: rules must apply to the path the server routes on, not the raw path.
+def test_encoded_or_padded_deny_paths_are_still_blocked() -> None:
+    from checkoutlens_runner.policy import decide
+    hosts = frozenset({"patternlab:3000"})
+    for path in ("/p%61yment", "/api/p%61y", "/api/p%2561y", "/api%2fpay", "/api%5cpay",
+                 "/api/pay;x=1", "//api//pay", "/account/cancel/%64one"):
+        for method in ("GET", "POST"):
+            assert decide(method, "http://patternlab:3000" + path, hosts, ()) == \
+                "blocked_request", (method, path)
+    assert decide("GET", "http://patternlab:3000/s/sc-1/product/caf%C3%A9", hosts, ()) == "allow"

@@ -6,7 +6,7 @@ Pure functions, so the decisions can be unit-tested without a browser.
 import re
 from dataclasses import dataclass
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 # L5: paths that place orders or take payments. Blocked whatever the journey says.
 DENY_PATH_RE = re.compile(
@@ -23,6 +23,26 @@ PAYMENT_HOST_SUFFIXES: tuple[str, ...] = (
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 Verdict = Literal["allow", "blocked_request", "blocked_host", "denied_method"]
+
+
+def normalise_path(path: str) -> str | None:
+    """The path a server will route on: percent-decoded until stable, `;params` dropped, repeated
+    slashes collapsed. None when the path hides a separator (encoded / or \\) or will not settle,
+    which callers treat as blocked. Rules are applied to this form, never the raw path."""
+    p = path or "/"
+    for _ in range(4):
+        low = p.lower()
+        if "%2f" in low or "%5c" in low or "\\" in p:
+            return None
+        nxt = unquote(p)
+        if nxt == p:
+            break
+        p = nxt
+    else:
+        return None
+    p = "/".join(seg.split(";", 1)[0] for seg in p.split("/"))
+    p = re.sub(r"/{2,}", "/", p)
+    return p or "/"
 
 
 @dataclass(frozen=True)
@@ -60,14 +80,15 @@ def decide(method: str, url: str, allowed_hosts: frozenset[str],
     hostname = (parts.hostname or "").lower()
     if any(hostname == s or hostname.endswith("." + s) for s in PAYMENT_HOST_SUFFIXES):
         return "blocked_request"
-    if DENY_PATH_RE.search(parts.path or "/"):
+    path = normalise_path(parts.path)
+    if path is None or DENY_PATH_RE.search(path):
         return "blocked_request"
     if not host_matches(host, hostname, allowed_hosts):
         return "blocked_host"
     m = method.upper()
     if m in SAFE_METHODS:
         return "allow"
-    rel = relative_path(parts.path, path_prefix)
+    rel = relative_path(path, path_prefix)
     if rel is not None and any(a.method == m and a.path_re.fullmatch(rel) for a in step_allows):
         return "allow"
     return "denied_method"
