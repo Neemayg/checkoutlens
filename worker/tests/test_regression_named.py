@@ -67,3 +67,35 @@ def test_server_driven_timer_is_not_evaluated_not_a_finding() -> None:
     f = urgency.detect(tl(PDP), "d", [probe(shift=0.4, controlled=False, after=None)])
     assert f is not None and f.status == "not_evaluated"
     assert f.reason == "clock_does_not_drive_timer"
+
+
+# Review finding DET-02: ordinary checkouts that must not get a confident drip finding.
+def test_review_det02_drip_false_positives() -> None:
+    from test_p5_units import ITEM, PDP, amt, page, tl
+
+    from checkoutlens_detect import drip
+    from checkoutlens_extract.money import find_amounts
+
+    def bill(*extra: dict[str, Any], total: str, item: dict[str, Any] = ITEM) -> list[Any]:
+        return [item, *extra, amt("Total payable", total)]
+
+    # GST breakdown for a tax-inclusive price, total unchanged: not a late charge.
+    assert drip.detect(tl(PDP, page("cart", bill(total="₹199")), page(
+        "checkout_summary", bill(amt("GST (included)", "₹30.36"), total="₹199"))), "d") is None
+    # Total rounded up by 40 paise: below the D2 tolerance.
+    nb = amt("Notebook × 1", "₹199.60")
+    assert drip.detect(tl(PDP, page("cart", bill(total="₹199.60", item=nb)), page(
+        "checkout_summary", bill(amt("Round off", "₹0.40"), total="₹200", item=nb))), "d") is None
+    # Delivery fee first shown on the cart page (the first bill): reported, but low confidence.
+    f = drip.detect(tl(PDP, page("cart", bill(amt("Delivery", "₹40"), total="₹239")),
+                       page("checkout_summary", bill(amt("Delivery", "₹40"), total="₹239"))), "d")
+    assert f is not None and f.confidence == "low"
+    assert "first_shown_on_first_bill_page" in f.limitations
+    # A spaced dash between label and amount is a separator, not a minus sign.
+    assert [a.paise for _, a in find_amounts("Delivery - ₹40") if a] == [4000]
+    assert [a.paise for _, a in find_amounts("−₹50") if a] == [-5000]
+    # The same fee appearing only at the summary, after a cart without it, stays high.
+    f = drip.detect(tl(PDP, page("cart", bill(total="₹199")),
+                       page("checkout_summary", bill(amt("Platform fee", "₹40"), total="₹239"))),
+                    "d")
+    assert f is not None and f.status == "observed" and f.confidence == "high"

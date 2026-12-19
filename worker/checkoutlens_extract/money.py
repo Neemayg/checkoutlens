@@ -13,8 +13,11 @@ NUMBER = r"\d(?:[\d,]*\d)?(?:\.\d{1,2})?"
 # "FREE" in capitals (and Hindi words) is a price token anywhere; "free"/"Free"
 # only as the last word of a text (a bill cell), never inside a sentence.
 FREE_RE = r"\bFREE\b|मुफ़्त|मुफ्त|फ्री|\b[Ff]ree\s*$"
+# A minus sign counts when it touches the amount ("−₹50") or starts the text ("- ₹50"). A dash
+# with spaces on both sides after a word ("Delivery - ₹40") is a separator, not a sign (review
+# finding DET-02); discount lines are made negative from their label instead (page.py).
 TOKEN_RE = re.compile(
-    rf"(?P<neg>[-−–]\s*)?(?:{CURRENCY}\s*(?P<a>{NUMBER})|(?P<b>{NUMBER})\s*/-)"
+    rf"(?P<neg>(?<!\w\s)[-−–]\s*|[-−–](?=\S))?(?:{CURRENCY}\s*(?P<a>{NUMBER})|(?P<b>{NUMBER})\s*/-)"
     rf"|(?P<free>{FREE_RE})")
 LAKH_RE = re.compile(r"^\d{1,2}(,\d{2})*,\d{3}$")      # 1,04,800
 WESTERN_RE = re.compile(r"^\d{1,3}(,\d{3})+$")         # 104,800

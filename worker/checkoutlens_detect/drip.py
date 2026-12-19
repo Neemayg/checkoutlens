@@ -12,6 +12,7 @@ low-confidence observation, "disclosure_vague"); user-chosen add-ons and free
 items are not mandatory lines (basket sneaking covers add-ons).
 """
 
+import re
 from typing import Any
 
 from checkoutlens_extract.labels import mentions, says_no_other_fees
@@ -23,6 +24,10 @@ from .findings import Finding, not_evaluated, observed
 
 NAME = "drip_pricing"
 MANDATORY = {"fee", "delivery", "tax", "unknown"}
+# A breakdown line for tax already inside the price is not an added charge (review DET-02).
+INCLUDED_RE = re.compile(r"\b(incl\.?|included|inclusive|incl of)\b", re.I)
+# Rounding and display noise: an unexplained change under ₹1 is not reported.
+D2_MIN_PAISE = 100
 EXPECTED = ("Mandatory price elements are expected to be shown upfront (Guidelines for "
             "Prevention and Regulation of Dark Patterns, 2023: drip pricing).")
 
@@ -59,8 +64,9 @@ def detect(tl: Timeline, device: str) -> Finding | None:
     final = tl.ledger[-1]
     missing_total = any(w.endswith(":missing_total") for w in tl.warnings)
     late: list[dict[str, Any]] = []
+    first_bill = tl.ledger[0].stage
     for ln in final.lines + final.hidden_lines:
-        if ln.kind not in MANDATORY or ln.paise <= 0:
+        if ln.kind not in MANDATORY or ln.paise <= 0 or INCLUDED_RE.search(ln.label or ""):
             continue
         seen_at = tl.first_seen.get(line_key(ln), final.stage)
         if STAGE_ORDER.index(seen_at) <= STAGE_ORDER.index("pdp"):
@@ -71,8 +77,9 @@ def detect(tl: Timeline, device: str) -> Finding | None:
         late.append({"label": ln.label or "(no label)", "canonical": ln.canonical,
                      "amount_paise": ln.paise, "first_seen_stage": seen_at, "disclosure": kind,
                      "earlier_texts": texts, "visible": ln.visible,
-                     "ambiguous_label": ln.ambiguous_label})
-    unexplained = [c for c in tl.total_changes if c["unexplained_paise"] > 0]
+                     "ambiguous_label": ln.ambiguous_label,
+                     "on_first_bill_page": seen_at == first_bill})
+    unexplained = [c for c in tl.total_changes if c["unexplained_paise"] >= D2_MIN_PAISE]
     if not late and not unexplained:
         return None
     no_other_fees = [t for sp in tl.pages if sp.stage == "pdp"
@@ -89,6 +96,11 @@ def detect(tl: Timeline, device: str) -> Finding | None:
         confidence = "low"
     if missing_total:
         limitations.append("no_total_shown")
+        confidence = "low"
+    # A fee first shown on the first page that has a bill (usually the cart) is common practice;
+    # it is still reported for review, but at low confidence (review DET-02).
+    if late and not unexplained and all(x["on_first_bill_page"] for x in late):
+        limitations.append("first_shown_on_first_bill_page")
         confidence = "low"
     if confidence == "high" and any(x["ambiguous_label"] or not x["visible"] for x in late):
         confidence = "medium"

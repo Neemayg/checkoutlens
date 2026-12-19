@@ -103,7 +103,8 @@ def _line_from_amount(a: dict[str, Any]) -> tuple[Line | None, str | None]:
     if lab.kind not in LEDGER_KINDS and lab.canonical != "unlabelled":
         return None, "not_a_bill_label"
     am: Amount = pr.amount
-    return Line(label=label_text, kind=lab.kind, canonical=lab.canonical, paise=am.paise,
+    paise = -am.paise if lab.kind == "discount" and am.paise > 0 else am.paise
+    return Line(label=label_text, kind=lab.kind, canonical=lab.canonical, paise=paise,
                 free=am.free, visible=bool(a.get("visible")), ambiguous_label=lab.ambiguous,
                 section=str(a.get("section", ""))), None
 
