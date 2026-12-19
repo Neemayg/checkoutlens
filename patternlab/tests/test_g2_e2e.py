@@ -12,17 +12,21 @@ import uvicorn
 from playwright.sync_api import Browser, sync_playwright
 
 from patternlab.app import create_app
-from patternlab.scenarios import Scenario, serve_scenarios
+from patternlab.scenarios import ALLOW_HELDOUT_ENV, Scenario, _all_scenarios
 
 DEVICES = {
     "desktop": {"viewport": {"width": 1366, "height": 800}},
     "mobile": {"viewport": {"width": 390, "height": 844}, "is_mobile": True, "has_touch": True},
 }
-ALL = serve_scenarios()
+ALL = _all_scenarios()
 
 
 @pytest.fixture(scope="module")
 def base() -> Iterator[str]:
+    # Ground-truth check of PatternLab itself: it needs every store, so it sets the switch
+    # (the same one the evaluation harness sets), for this module's server only.
+    mp = pytest.MonkeyPatch()
+    mp.setenv(ALLOW_HELDOUT_ENV, "1")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = int(s.getsockname()[1])
@@ -37,6 +41,7 @@ def base() -> Iterator[str]:
     yield f"http://127.0.0.1:{port}"
     server.should_exit = True
     thread.join(timeout=5)
+    mp.undo()
 
 
 @pytest.fixture(scope="module")

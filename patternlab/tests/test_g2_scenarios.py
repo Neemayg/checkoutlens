@@ -24,13 +24,13 @@ from patternlab.scenarios import (
     SET_DIR,
     Manifest,
     Scenario,
+    _all_scenarios,
     heldout_families,
     load_manifest,
     load_scenarios,
-    serve_scenarios,
 )
 
-ALL = serve_scenarios()
+ALL = _all_scenarios()
 IDS = [s.name for s in ALL]
 ADDRESS = {"name": "Test Buyer", "phone": "9" + "000000000", "line1": "1 Test Lane",
            "pincode": "110001"}
@@ -45,8 +45,15 @@ def _ground_truth_access(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(scope="module")
-def app() -> object:
-    return create_app("test")
+def app() -> Iterator[object]:
+    # These tests check PatternLab's own stores, held-out ones included (the same switch the
+    # evaluation harness sets); it is set only while this module's app is built.
+    mp = pytest.MonkeyPatch()
+    mp.setenv(ALLOW_HELDOUT_ENV, "1")
+    try:
+        yield create_app("test")
+    finally:
+        mp.undo()
 
 
 @pytest.fixture
@@ -271,9 +278,8 @@ def test_heldout_ground_truth_needs_the_switch_for_every_split(
         monkeypatch: pytest.MonkeyPatch) -> None:
     """Review finding DET-03: held-out manifests (both batches) and generated ground truth
     were readable without the switch."""
-    from patternlab.scenarios import serve_scenarios
     monkeypatch.delenv(ALLOW_HELDOUT_ENV, raising=False)
-    held = [s for s in serve_scenarios() if s.split != "dev"]
+    held = [s for s in _all_scenarios() if s.split != "dev"]
     assert any(s.name.startswith("holdb/") for s in held) and len(held) > 7
     for s in held:
         with pytest.raises(PermissionError):

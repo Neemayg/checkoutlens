@@ -118,9 +118,13 @@ def _all_scenarios() -> tuple[Scenario, ...]:
 
 
 def serve_scenarios() -> tuple[Scenario, ...]:
-    """Every scenario, for PatternLab to *serve*. Serving a page is not
-    evaluation: the held-out guard applies to detectors, not to the store."""
-    return _all_scenarios()
+    """The scenarios PatternLab may *serve* (change F). Development scenarios always; held-out
+    stores only when CHECKOUTLENS_ALLOW_HELDOUT=1 is set, which only the evaluation harness does.
+    A held-out store that is not mounted is not reachable by any URL: its /s/<id> path falls
+    through to the generic store, which has no held-out content."""
+    if os.environ.get(ALLOW_HELDOUT_ENV) == "1":
+        return _all_scenarios()
+    return tuple(s for s in _all_scenarios() if s.split == "dev")
 
 
 def load_scenarios(include_heldout: bool = False) -> list[Scenario]:

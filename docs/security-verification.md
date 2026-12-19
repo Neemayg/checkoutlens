@@ -105,3 +105,20 @@ Owner approved the split on 12 Dec 2026. Resulting topology:
 2. The worker is on `app_net` and `ctl_net`. It runs no browser, listens on nothing, has all capabilities dropped, and reads PatternLab price history through the browser, not directly.
 3. The proxy is unchanged: Smokescreen dev profile, PatternLab only. Request guards, allow-lists and payment/cancel deny lists live in the worker's runner code and still apply; the proxy flags (`--disable-quic`, WebRTC policy) are now fixed inside the browser container.
 4. Residual points: `web_net` is not internal (a published port needs that), so the API container has an outbound route though it makes no outbound calls. Docker has no per-container firewall inside a shared network, so the worker being unreachable depends on it listening on nothing, which the CI check asserts.
+
+## Held-out PatternLab access control (change F)
+
+- PatternLab mounts held-out stores (`/s/<id>/`) only when `CHECKOUTLENS_ALLOW_HELDOUT=1` is set when the
+  app is created. Without it a held-out id is not routed and falls through to the generic store (no
+  held-out content). Loaders and ground-truth functions already refused without the switch (DET-03).
+- `patternlab/tests/test_g2_heldout_access.py` checks the mounted paths (case, encoded and traversal
+  variants), the loaders, the manifest functions, that only the exact value `1` enables it, and that both
+  batches (A: seven scenarios, B: `holdb`) still exist and are untouched.
+- `scripts/check_heldout_isolation.py` now scans every text file outside `docs/`, `claude/` and
+  PatternLab's own data (compose files, Dockerfiles, shell, CI), and also flags imports of the serving
+  and ground-truth functions.
+- Held-out results are not used for detector tuning. Batch A was locked before any detector existed.
+  Batch B was written after the v2 detectors and the extractor's label dictionary contains fee names
+  that were added before batch B existed, so batch results are weaker evidence than batch A: treat them
+  as a regression check, not as an unbiased accuracy estimate. A later batch should be written by
+  someone other than the detector author.
