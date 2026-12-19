@@ -9,6 +9,20 @@ RUN pip install --no-cache-dir --break-system-packages \
       playwright==1.64.1 pydantic==2.13.5 PyYAML==6.0.3 "psycopg[binary]==3.3.8" uvicorn==0.54.0 \
       starlette==1.7.0 jinja2==3.1.6 python-multipart==0.0.32 pillow==13.0.0
 WORKDIR /repo
+# Only what the worker needs at run time is copied in (review SEC-04: it used to mount the whole
+# repository, including any .env and the git history). Root-owned, so the worker user cannot
+# change its own code. Tests, docs, deploy files and secrets are not in the image.
+COPY worker/checkoutlens_core /repo/worker/checkoutlens_core
+COPY worker/checkoutlens_detect /repo/worker/checkoutlens_detect
+COPY worker/checkoutlens_evidence /repo/worker/checkoutlens_evidence
+COPY worker/checkoutlens_extract /repo/worker/checkoutlens_extract
+COPY worker/checkoutlens_runner /repo/worker/checkoutlens_runner
+COPY worker/checkoutlens_worker /repo/worker/checkoutlens_worker
+COPY patternlab/patternlab /repo/patternlab/patternlab
+COPY patternlab/scenarios /repo/patternlab/scenarios
+COPY journeys /repo/journeys
+COPY tests/fixtures/synthetic_data.json /repo/tests/fixtures/synthetic_data.json
+COPY scripts/seed_patternlab_target.py /repo/scripts/seed_patternlab_target.py
 # Audit evidence (screenshots, DOM snapshots) goes to a named volume here, never into the repo.
 RUN mkdir -p /artefacts && chown pwuser:pwuser /artefacts
 # Packaging tools are not needed at run time; removing them also removes the old copies of
@@ -18,4 +32,4 @@ RUN python3 -m pip uninstall -y --break-system-packages pip setuptools virtualen
     find / -xdev -path /proc -prune -o \( -name "pip" -o -name "virtualenv" \) -path "*-packages/*" -type d -prune -exec rm -rf {} + ; \
     rm -rf /var/lib/apt/lists/* /root/.cache; true
 USER pwuser
-ENV PYTHONPATH=/repo/worker:/repo/patternlab:/repo/tests/g3
+ENV PYTHONPATH=/repo/worker:/repo/patternlab:/repo/tests/g3 PYTHONDONTWRITEBYTECODE=1

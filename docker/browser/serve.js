@@ -20,15 +20,20 @@ const ARGS = [
   "--disable-domain-reliability", "--no-pings", "--disable-sync",
 ];
 
+// Chromium's own sandbox needs user namespaces, which Docker's default seccomp profile denies,
+// so it is off unless a profile that allows them is supplied (docs/browser-sandbox.md).
+const sandbox = process.env.CL_CHROMIUM_SANDBOX === "1";
+
 (async () => {
   const server = await chromium.launchServer({
+    chromiumSandbox: sandbox,
     args: ARGS,
     proxy: { server: proxy, bypass: "<-loopback>" },
     host: "0.0.0.0",
     port: Number(process.env.CL_BROWSER_PORT || 3000),
     wsPath: token,
   });
-  console.log(JSON.stringify({ event: "browser_server_ready" }));   // never the endpoint
+  console.log(JSON.stringify({ event: "browser_server_ready", chromium_sandbox: sandbox }));   // never the endpoint
   const stop = async () => { try { await server.close(); } finally { process.exit(0); } };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);

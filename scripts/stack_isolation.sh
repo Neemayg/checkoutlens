@@ -102,6 +102,59 @@ print("PASS the worker listens on nothing; the control path is required")
 PY
 cat "$WORKER_CHECK"; rm -f "$WORKER_CHECK"
 
+echo "== container hardening (changes B and C) =="
+BID=$($C ps -q browser); WID=$($C ps -q worker)
+for pair in "browser:$BID" "worker:$WID"; do
+  n=${pair%%:*}; id=${pair#*:}
+  [ "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$id")" = true ] || fail "$n root filesystem is writable"
+  docker inspect -f '{{.HostConfig.CapDrop}}' "$id" | grep -q ALL || fail "$n keeps Linux capabilities"
+  docker inspect -f '{{.HostConfig.SecurityOpt}}' "$id" | grep -q no-new-privileges || fail "$n can gain privileges"
+  [ "$(docker inspect -f '{{.HostConfig.Privileged}}' "$id")" = false ] || fail "$n is privileged"
+done
+[ "$(docker inspect -f '{{.HostConfig.PidsLimit}}' "$BID")" -gt 0 ] || fail "browser has no process limit"
+[ "$(docker inspect -f '{{.HostConfig.Memory}}' "$BID")" -gt 0 ] || fail "browser has no memory limit"
+$C exec -T browser sh -c 'grep -q "^CapEff:[[:space:]]*0000000000000000" /proc/1/status' || fail "browser process holds capabilities"
+if $C exec -T browser sh -c 'touch /browser/x' 2>/dev/null; then fail "browser root filesystem accepted a write"; fi
+$C exec -T browser sh -c 'touch /tmp/ok && rm /tmp/ok' || fail "browser has no scratch space"
+echo "PASS browser and worker: read-only root, no capabilities, no privilege gain; browser has process and memory limits"
+echo "info: $($C logs browser 2>/dev/null | grep -o '"chromium_sandbox":[a-z]*' | tail -1) (docs/browser-sandbox.md)"
+# Information only (never fails the run): can Chromium's own sandbox start in a container with
+# Docker's DEFAULT seccomp profile, no capabilities and no-new-privileges? The answer decides
+# whether the sandbox can be switched on without a custom seccomp profile (docs/browser-sandbox.md).
+IMG=$(docker inspect -f '{{.Image}}' "$BID")
+if docker run --rm --cap-drop ALL --security-opt no-new-privileges:true --tmpfs /tmp:exec --shm-size 1g \
+     -e HOME=/tmp "$IMG" python3 -c '
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b = p.chromium.launch(chromium_sandbox=True); pg = b.new_page(); pg.set_content("ok"); b.close()
+print("sandbox-started")' >/tmp/sandbox-probe.log 2>&1; then
+  echo "INFO chromium sandbox: starts under Docker's default seccomp profile in this environment"
+else
+  echo "INFO chromium sandbox: does NOT start under Docker's default seccomp profile in this environment: $(tail -3 /tmp/sandbox-probe.log | tr '\n' ' ' | cut -c1-300)"
+fi
+
+echo "== worker image holds its runtime assets and nothing else (change C) =="
+$C exec -T worker python3 - <<'PY' || fail "worker image check failed"
+import os, sys
+for path in ("/repo/.env", "/repo/.git", "/repo/docs", "/repo/deploy", "/repo/worker/tests",
+             "/repo/api", "/repo/db"):
+    assert not os.path.exists(path), f"{path} is visible inside the worker"
+sys.path.insert(0, "/repo/worker")
+from pathlib import Path
+from checkoutlens_runner.journey import load_journey
+load_journey(Path("/repo/journeys/pl-basic-checkout.yaml"))   # needs the synthetic-data file
+import checkoutlens_worker.main, checkoutlens_detect, checkoutlens_extract, checkoutlens_evidence
+from patternlab.scenarios import load_scenarios
+assert load_scenarios()
+try:
+    open("/repo/worker/checkoutlens_runner/guard.py", "a").write("x")
+    raise SystemExit("worker code is writable")
+except OSError:
+    pass
+print("ok")
+PY
+echo "PASS the worker sees no .env, .git, docs, deploy, api or tests; its code is read-only and imports cleanly"
+
 echo "== browser crash: worker recovery =="
 wait_status() {  # $1 audit id; echoes the terminal status
   local s=""

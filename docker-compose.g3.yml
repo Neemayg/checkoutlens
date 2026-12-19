@@ -60,7 +60,8 @@ services:
       PROXY_PROD: http://proxy-prod:4750
       PATTERNLAB: http://patternlab:3000
       SSRF_DELAY: "30"
-    volumes: [".:/repo:ro"]
+    # Only the probe itself is mounted; the worker code comes from the image (change C).
+    volumes: ["./tests/g3:/repo/tests/g3:ro"]
     command: ["python3", "-u", "/repo/tests/g3/probe.py"]
     networks: [runner_net]
     depends_on: [proxy, proxy-prod, patternlab, canary, fakedns]

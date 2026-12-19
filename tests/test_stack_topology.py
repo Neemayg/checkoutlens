@@ -63,7 +63,7 @@ def test_browser_has_no_secrets_ports_or_volumes() -> None:
     b = _load(*BASE)["services"]["browser"]
     assert not b.get("ports") and not b.get("volumes")
     env = b.get("environment", {})
-    assert set(env) == {"CL_PROXY_SERVER", "CL_BROWSER_TOKEN"}
+    assert set(env) == {"CL_PROXY_SERVER", "CL_BROWSER_TOKEN", "HOME"}
     assert not any(w in k for k in env for w in SECRET_WORDS)
     assert env["CL_PROXY_SERVER"] == "http://proxy:4750"
 
@@ -79,3 +79,42 @@ def test_deployment_overlay_does_not_widen_the_browser() -> None:
     assert _nets(cfg["services"]["browser"]) == {"runner_net", "ctl_net"}
     assert not cfg["services"]["browser"].get("ports")
     assert _nets(cfg["services"]["edge"]) == {"edge_net"}
+
+
+def test_worker_mounts_no_part_of_the_repository() -> None:
+    """Change C: the worker's code is baked into its image. A bind mount of the repo (or any
+    host directory) would expose .env and the git history to the process that holds the
+    database credentials (review SEC-04)."""
+    svc = _load(*BASE)["services"]["worker"]
+    for vol in svc.get("volumes", []):
+        source = vol.split(":", 1)[0] if isinstance(vol, str) else vol.get("source", "")
+        assert not source.startswith((".", "/", "~")), f"host path mounted into worker: {vol}"
+    assert svc.get("read_only") is True
+
+
+def test_runner_image_copies_only_runtime_assets() -> None:
+    df = (ROOT / "docker" / "runner.Dockerfile").read_text()
+    copies = [ln.split()[1] for ln in df.splitlines() if ln.startswith("COPY ")]
+    assert copies, "the worker code must be copied into the image"
+    for src in copies:
+        assert src not in {".", "./", "worker", "worker/", "docs", "deploy", ".git", ".env"}, src
+        assert not src.endswith("/tests") and "tests/" not in src.replace(
+            "tests/fixtures/synthetic_data.json", ""), src
+    assert ".env" not in "".join(copies)
+
+
+def test_g3_probe_mounts_only_its_own_directory() -> None:
+    probe = _load("docker-compose.g3.yml")["services"]["probe"]
+    for vol in probe.get("volumes", []):
+        assert vol.startswith("./tests/g3:"), vol
+
+
+def test_browser_container_is_locked_down() -> None:
+    """Change B (hardening that does not depend on Chromium's own sandbox)."""
+    b = _load(*BASE)["services"]["browser"]
+    assert b.get("cap_drop") == ["ALL"] and not b.get("cap_add")
+    assert "no-new-privileges:true" in b.get("security_opt", [])
+    assert b.get("read_only") is True
+    assert not b.get("privileged")
+    assert b.get("pids_limit") and b.get("mem_limit") and b.get("cpus")
+    assert not any(str(o).startswith("seccomp=unconfined") for o in b.get("security_opt", []))
