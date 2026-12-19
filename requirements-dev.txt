@@ -1,5 +1,5 @@
 # Dev and test tools (pinned). Used by CI and the local checks.
-pytest==9.1.1
+pytest==9.2.0
 ruff==0.16.9
 mypy==2.3.1
 PyYAML==6.0.3
