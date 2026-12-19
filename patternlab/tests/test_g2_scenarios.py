@@ -267,6 +267,21 @@ def test_t2_5_loader_hides_heldout(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(load_scenarios(include_heldout=True)) == len(ALL)
 
 
+def test_heldout_ground_truth_needs_the_switch_for_every_split(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review finding DET-03: held-out manifests (both batches) and generated ground truth
+    were readable without the switch."""
+    from patternlab.scenarios import serve_scenarios
+    monkeypatch.delenv(ALLOW_HELDOUT_ENV, raising=False)
+    held = [s for s in serve_scenarios() if s.split != "dev"]
+    assert any(s.name.startswith("holdb/") for s in held) and len(held) > 7
+    for s in held:
+        with pytest.raises(PermissionError):
+            load_manifest(s)
+        with pytest.raises(PermissionError):
+            manifest_for(s)
+
+
 # ---------- T2.6 the 30-day price history ----------
 
 def test_t2_6_price_history(client: TestClient) -> None:

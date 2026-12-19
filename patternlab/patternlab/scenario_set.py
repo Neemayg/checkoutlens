@@ -5,10 +5,12 @@ for all seven patterns from a scenario. scripts/gen_scenarios.py writes both to
 patternlab/scenarios/pl-v1.1/ so the set is versioned in git.
 """
 
+import os
 from typing import Any
 
 from .presentation import labels
 from .scenarios import (
+    ALLOW_HELDOUT_ENV,
     PATTERNS,
     SET_VERSION,
     EvidenceQuirks,
@@ -184,6 +186,9 @@ def _present(p: PatternName, scen: Scenario) -> Expected:
 
 
 def manifest_for(scen: Scenario) -> Manifest:
+    if scen.split != "dev" and os.environ.get(ALLOW_HELDOUT_ENV) != "1":
+        raise PermissionError("Held-out ground truth is reserved for evaluation runs "
+                              f"(set {ALLOW_HELDOUT_ENV}=1 only in the evaluation harness).")
     out: list[Expected] = []
     images = scen.evidence.prices_as_images
     for p in PATTERNS:

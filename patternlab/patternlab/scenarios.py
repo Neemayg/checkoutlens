@@ -135,6 +135,7 @@ def load_scenarios(include_heldout: bool = False) -> list[Scenario]:
 
 
 def load_manifest(scen: Scenario) -> Manifest:
-    if scen.split == "heldout" and os.environ.get(ALLOW_HELDOUT_ENV) != "1":
+    # Every split except dev is held out (heldout, heldout_b, ...): review finding DET-03.
+    if scen.split != "dev" and os.environ.get(ALLOW_HELDOUT_ENV) != "1":
         raise PermissionError("Held-out manifests are reserved for evaluation runs.")
     return Manifest.model_validate(_read(SET_DIR / "manifests" / f"{scen.id}.json"))
