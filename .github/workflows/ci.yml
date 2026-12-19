@@ -59,6 +59,29 @@ jobs:
             pip-audit --requirement "$f" --no-deps --disable-pip --strict
           done
 
+  image-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+      # Build each project image and scan it for known HIGH/CRITICAL vulnerabilities that have a
+      # fix available. Scanner version is pinned by tag; pinning by digest is a deployment gate
+      # (a digest cannot be checked from the development workspace).
+      - name: Build images
+        run: |
+          docker build -f docker/api.Dockerfile -t cl-scan/api .
+          docker build -f docker/runner.Dockerfile -t cl-scan/worker .
+          docker build -f docker/browser.Dockerfile -t cl-scan/browser .
+          docker build -f docker/patternlab.Dockerfile -t cl-scan/patternlab .
+      - name: Trivy scan
+        run: |
+          for i in api worker browser patternlab; do
+            echo "== cl-scan/$i"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$HOME/.cache/trivy:/root/.cache/" \
+              ghcr.io/aquasecurity/trivy:0.58.1 image --scanners vuln \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --no-progress "cl-scan/$i"
+          done
+
   secret-scan:
     runs-on: ubuntu-latest
     steps:
