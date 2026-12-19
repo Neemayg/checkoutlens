@@ -12,27 +12,45 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
-from playwright.sync_api import BrowserContext, Frame, Page, Route
+from playwright.sync_api import BrowserContext, Frame, Page, Route, WebSocketRoute
 
 from .journey import AllowRequest
 from .policy import Allowed, Verdict, decide, relative_path
 
 GuardKind = Literal["blocked_request", "blocked_host", "denied_method", "unexpected_nav",
-                    "popup", "submit_outside_allowlist"]
+                    "popup", "submit_outside_allowlist", "websocket_blocked"]
 # Events that stop the device run. A blocked sub-resource from another host
 # (blocked_host on a non-navigation request) is recorded but does not stop it.
 ABORTING: frozenset[str] = frozenset({"blocked_request", "denied_method", "unexpected_nav",
                                       "popup", "submit_outside_allowlist"})
 TELEMETRY_JS = (Path(__file__).parent / "telemetry.js").read_text(encoding="utf-8")
 CLICK_GRACE_S = 1.5
+# Chromium follows redirects inside its network stack and never shows the later hops to a route
+# handler (reproduced: a 302 chain reached a deny-listed path unseen, and a 307 replayed a POST).
+# So the guard fetches every request itself, without following redirects, and checks each hop.
+REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
+MAX_REDIRECT_HOPS = 10
+SAFE_METHODS = ("GET", "HEAD")
+_PROBE_DROP_HEADERS = frozenset({"content-length", "content-type", "origin", "host",
+                                 "transfer-encoding"})
 
 
 def redact_url(url: str) -> str:
     """Scheme, host and path only: queries and fragments can carry tokens."""
     p = urlsplit(url)
     return f"{p.scheme}://{p.netloc}{p.path}" if p.scheme in ("http", "https") else p.scheme + ":"
+
+
+def _method_after_redirect(method: str, status: int) -> str:
+    """The method a browser uses for the next hop (Fetch standard): 303, and 301/302 after a
+    POST, become GET; 307 and 308 keep the method."""
+    if status == 303 and method not in SAFE_METHODS:
+        return "GET"
+    if status in (301, 302) and method == "POST":
+        return "GET"
+    return method
 
 
 @dataclass
@@ -91,6 +109,7 @@ class RequestGuard:
     # --- Playwright wiring ---
     def install(self, context: BrowserContext) -> None:
         context.route("**/*", self._on_route)
+        context.route_web_socket("**/*", self._on_websocket)
         context.expose_binding("__clTelemetry", self._on_telemetry)
         context.add_init_script(TELEMETRY_JS)
 
@@ -126,7 +145,7 @@ class RequestGuard:
         else:
             route_kind = None if verdict == "allow" else verdict
         if route_kind is None:
-            route.continue_()
+            self._forward(route, main)
             return
         kind: GuardKind = route_kind
         if verdict == "blocked_host" and main:
@@ -134,6 +153,51 @@ class RequestGuard:
         self.record(kind, f"{req.method} {redact_url(req.url)}"
                           f"{' (navigation)' if nav else ''}")
         route.abort("blockedbyclient")
+
+    def _forward(self, route: Route, main: bool) -> None:
+        """Send the request, then walk any redirect chain one hop at a time.
+
+        The browser is handed the first response unchanged, so cookies, URLs and the page's
+        behaviour are what the site intended. Before that, every later hop is decided by the
+        same policy as a first request and probed with a safe method; a hop that is blocked, a
+        redirect that would carry a body-bearing method to a new URL, or a chain longer than
+        MAX_REDIRECT_HOPS aborts the request. (A probe repeats a GET the browser will make
+        next. A server that answers the repeat differently is a residual risk; the final page
+        URL, the proxy allow-list and the deny-list still apply.)
+        """
+        req = route.request
+        first = route.fetch(max_redirects=0)
+        resp = first
+        method = req.method.upper()
+        url = req.url
+        headers = {k: v for k, v in req.headers.items() if k.lower() not in _PROBE_DROP_HEADERS}
+        for _ in range(MAX_REDIRECT_HOPS):
+            location = resp.headers.get("location")
+            if resp.status not in REDIRECT_CODES or not location:
+                route.fulfill(response=first)
+                return
+            target = urljoin(url, location)
+            method = _method_after_redirect(method, resp.status)
+            verdict = decide(method, target, self.allowed_hosts, (), self.path_prefix)
+            if verdict == "allow" and method not in SAFE_METHODS:
+                verdict = "denied_method"  # an unsafe method must not ride a redirect
+            if verdict != "allow":
+                kind: GuardKind = "unexpected_nav" if verdict == "blocked_host" and main \
+                    else verdict
+                self.record(kind, f"redirect to {method} {redact_url(target)}")
+                route.abort("blockedbyclient")
+                return
+            resp = route.fetch(url=target, method=method, headers=headers, post_data="",
+                               max_redirects=0)
+            url = target
+        self.record("blocked_request", "redirect chain too long or looping")
+        route.abort("blockedbyclient")
+
+    def _on_websocket(self, ws: WebSocketRoute) -> None:
+        """Neutralise every WebSocket. Not connecting to the server leaves the page with an
+        open socket that talks to nothing, so it cannot become a second channel for orders or
+        data. (Closing from inside the handler deadlocks Playwright's sync API.)"""
+        self.record("websocket_blocked", redact_url(ws.url))
 
     def _on_navigated(self, frame: Frame) -> None:
         if frame.parent_frame is not None:
