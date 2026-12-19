@@ -6,6 +6,9 @@
 set -euo pipefail
 
 export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 24)}"
+for v in CL_MIGRATOR_DB_PASSWORD CL_API_DB_PASSWORD CL_WORKER_DB_PASSWORD; do
+  export "$v=${!v:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 32)}"
+done
 export CL_BROWSER_TOKEN="${CL_BROWSER_TOKEN:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 48)}"
 export CL_ADMIN_TOKEN="${CL_ADMIN_TOKEN:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 48)}"
 C="docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack"
@@ -33,7 +36,8 @@ echo "== build and start =="
 $C up -d --build --wait > /tmp/stack-up.log 2>&1 || { tail -30 /tmp/stack-up.log; note "up: $(tail -8 /tmp/stack-up.log)"; fail "stack did not start"; }
 
 echo "== register the PatternLab target =="
-$C exec -T worker python3 /repo/scripts/seed_patternlab_target.py http://patternlab:3000 \
+$C exec -T -e DATABASE_URL="postgresql://cl_migrator:${CL_MIGRATOR_DB_PASSWORD}@db:5432/${POSTGRES_DB:-checkoutlens}" \
+  worker python3 /repo/scripts/seed_patternlab_target.py http://patternlab:3000 \
   || fail "seed target"
 
 echo "== API basics =="

@@ -19,7 +19,7 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 DBNAME="$($COMPOSE exec -T db sh -c 'printf %s "$POSTGRES_DB"')"
-$COMPOSE exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$WORK/db.dump"
+$COMPOSE exec -T db sh -c 'pg_dump -U cl_backup -Fc "$POSTGRES_DB"' > "$WORK/db.dump"
 $COMPOSE exec -T api tar -C /artefacts -cf - . > "$WORK/artefacts.tar"
 [ -s "$WORK/db.dump" ] || die "pg_dump produced nothing"
 

@@ -28,8 +28,8 @@ for name, want in m["sha256"].items():
     assert hashlib.sha256(open(f"{w}/{name}", "rb").read()).hexdigest() == want, name
 PY
 mkdir -p "$ADIR"; tar -C "$ADIR" -xf "$WORK/artefacts.tar"
-$COMPOSE exec -T db sh -c 'createdb -U "$POSTGRES_USER" "$0"' "$NEWDB"
-$COMPOSE exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$0" --no-owner --exit-on-error' "$NEWDB" < "$WORK/db.dump" \
+$COMPOSE exec -T db sh -c 'createdb -U "$POSTGRES_USER" -O cl_migrator "$0"' "$NEWDB"
+$COMPOSE exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$0" --no-owner --role=cl_migrator --exit-on-error' "$NEWDB" < "$WORK/db.dump" \
   || { $COMPOSE exec -T db sh -c 'dropdb -U "$POSTGRES_USER" "$0"' "$NEWDB"; die "pg_restore failed; scratch database removed"; }
 
 # Verify: same migrations, same row counts, every artefact file present with the recorded hash.

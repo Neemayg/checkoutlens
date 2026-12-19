@@ -26,8 +26,12 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-checkoutlens}
       POSTGRES_DB: ${POSTGRES_DB:-checkoutlens}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      CL_MIGRATOR_DB_PASSWORD: ${CL_MIGRATOR_DB_PASSWORD:?Set CL_MIGRATOR_DB_PASSWORD in .env (16+ characters)}
+      CL_API_DB_PASSWORD: ${CL_API_DB_PASSWORD:?Set CL_API_DB_PASSWORD in .env (16+ characters)}
+      CL_WORKER_DB_PASSWORD: ${CL_WORKER_DB_PASSWORD:?Set CL_WORKER_DB_PASSWORD in .env (16+ characters)}
     volumes:
       - ./db/migrations:/migrations:ro
+      - ./db/roles:/roles:ro
       - ./scripts/stack_migrate.sh:/stack_migrate.sh:ro
     command: ["sh", "/stack_migrate.sh"]
     restart: "no"
@@ -50,7 +54,7 @@ services:
     depends_on:
       migrate: {condition: service_completed_successfully}
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-checkoutlens}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-checkoutlens}
+      DATABASE_URL: postgresql://cl_api:${CL_API_DB_PASSWORD:?Set CL_API_DB_PASSWORD in .env}@db:5432/${POSTGRES_DB:-checkoutlens}
       CL_ADMIN_TOKEN: ${CL_ADMIN_TOKEN:?Set CL_ADMIN_TOKEN in .env (32+ characters)}
       CL_ARTEFACT_ROOT: /artefacts
     volumes:
@@ -78,9 +82,20 @@ services:
     environment:
       CL_PROXY_SERVER: http://proxy:4750
       CL_BROWSER_TOKEN: ${CL_BROWSER_TOKEN:?Set CL_BROWSER_TOKEN in .env (32+ characters)}
+      HOME: /tmp
     # No ports: nothing is published. No volumes, no database, no API credentials.
-    # Default capabilities are kept because Chromium's sandbox needs them; isolation is the
-    # network: runner_net (proxy, PatternLab) and ctl_net (the worker) only.
+    # Isolation is the network (runner_net: proxy and PatternLab; ctl_net: the worker) plus a
+    # locked-down container: no capabilities, no privilege gain, read-only root, bounded memory,
+    # processes and CPU. Chromium's own sandbox is OFF (Playwright's default) because Docker's
+    # default seccomp profile forbids the user namespaces it needs; see docs/browser-sandbox.md.
+    read_only: true
+    tmpfs: ["/tmp:exec,size=512m"]
+    shm_size: 1gb
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 2g
+    cpus: 2
     restart: unless-stopped
     networks: [runner_net, ctl_net]
 
@@ -93,15 +108,19 @@ services:
       browser: {condition: service_started}
     working_dir: /repo
     command: ["python3", "-m", "checkoutlens_worker.main"]
+    # The code is in the image (docker/runner.Dockerfile); nothing from the host is mounted
+    # except the evidence volume. Root filesystem read-only.
+    read_only: true
+    tmpfs: [/tmp]
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-checkoutlens}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-checkoutlens}
+      DATABASE_URL: postgresql://cl_worker:${CL_WORKER_DB_PASSWORD:?Set CL_WORKER_DB_PASSWORD in .env}@db:5432/${POSTGRES_DB:-checkoutlens}
       CL_ARTEFACT_ROOT: /artefacts
       CL_JOURNEYS_DIR: /repo/journeys
       CL_PROXY_SERVER: http://proxy:4750
       CL_BROWSER_WS: ws://browser:3000/${CL_BROWSER_TOKEN:?Set CL_BROWSER_TOKEN in .env (32+ characters)}
       CL_PROFILE: dev
+      HOME: /tmp
     volumes:
-      - ./:/repo:ro
       - artefacts:/artefacts
     # The worker no longer runs Chromium, so it needs no route to PatternLab or the proxy:
     # app_net (database) and ctl_net (the browser) only. It listens on nothing.

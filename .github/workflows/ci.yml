@@ -119,6 +119,9 @@ jobs:
           POSTGRES_PASSWORD: ci-placeholder-not-a-secret
           CL_ADMIN_TOKEN: ci-placeholder-not-a-secret-0123456789
           CL_BROWSER_TOKEN: ci-placeholder-not-a-secret-0123456789
+          CL_MIGRATOR_DB_PASSWORD: ci-placeholder-migrator-0123456789
+          CL_API_DB_PASSWORD: ci-placeholder-api-0123456789
+          CL_WORKER_DB_PASSWORD: ci-placeholder-worker-0123456789
           CL_EDGE_HOST: example.invalid
         run: bash scripts/check_deploy_config.sh
       - name: Full local stack, one audit end to end (API, worker, proxy, PatternLab, Postgres)

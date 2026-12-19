@@ -59,9 +59,8 @@ def seeded(tmp_path: Path) -> Iterator[dict[str, Any]]:
     sha = hashlib.sha256(crop).hexdigest()
     with psycopg.connect(DSN, autocommit=True) as c:
         c.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
-        for name in ("0001_init.up.sql", "0002_runs.up.sql", "0003_evidence.up.sql",
-                     "0004_reviews.up.sql", "0005_eval.up.sql", "0006_eval_batch_b.up.sql"):
-            c.execute((MIGRATIONS / name).read_text())  # type: ignore[arg-type]
+        for f in sorted(MIGRATIONS.glob("*.up.sql")):
+            c.execute(f.read_text())  # type: ignore[arg-type]
         c.execute("""INSERT INTO targets (id, name, kind, base_url, enabled)
                      VALUES ('tgt_pl', 'PatternLab', 'patternlab', 'http://patternlab', true)""")
         c.execute("""INSERT INTO audit_runs (id, target_id, journey_id, journey_version,

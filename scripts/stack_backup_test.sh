@@ -17,6 +17,21 @@ echo "$OUT" | tail -4
 echo "$OUT" | grep -q "RESTORE OK" || fail "restore did not report success"
 echo "PASS restore: row counts, migrations and artefact hashes match"
 
+echo "== restored database: ownership and role privileges (change D) =="
+role_sql() {  # $1 role, $2 SQL; echoes "ok" or "denied"
+  if $C exec -T db sh -c 'psql -U "$1" -d cl_restore_test -v ON_ERROR_STOP=1 -qAt -c "$2"' sh "$1" "$2" >/dev/null 2>&1; then echo ok; else echo denied; fi
+}
+OWNERS=$($C exec -T db sh -c 'psql -U "$POSTGRES_USER" -d cl_restore_test -qAt -c "SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = '"'"'public'"'"'"')
+[ "$OWNERS" = "cl_migrator" ] || fail "restored tables are owned by: $OWNERS (expected cl_migrator)"
+[ "$(role_sql cl_api 'SELECT count(*) FROM audit_runs')" = ok ] || fail "cl_api cannot read the restored database"
+[ "$(role_sql cl_worker 'SELECT count(*) FROM jobs')" = ok ] || fail "cl_worker cannot read the restored database"
+[ "$(role_sql cl_backup 'SELECT count(*) FROM findings')" = ok ] || fail "cl_backup cannot read the restored database"
+[ "$(role_sql cl_api "INSERT INTO targets (id, name, kind, base_url) VALUES ('x','x','patternlab','http://x')")" = denied ] || fail "cl_api can write targets after restore"
+[ "$(role_sql cl_worker 'DELETE FROM reviews')" = denied ] || fail "cl_worker can touch reviews after restore"
+[ "$(role_sql cl_backup 'DELETE FROM jobs')" = denied ] || fail "cl_backup can write after restore"
+[ "$(role_sql cl_migrator 'SELECT 1 FROM cl_migrations_applied LIMIT 1')" = ok ] || fail "owner cannot read migration history"
+echo "PASS restored database: owned by cl_migrator; roles keep exactly their privileges"
+
 LIVE="$($C exec -T db sh -c 'printf %s "$POSTGRES_DB"')"
 bash scripts/restore.sh "$BK" "$LIVE" "$T/nope" >/dev/null 2>&1 && fail "restore agreed to overwrite the live database"
 echo "PASS restore refuses to overwrite the live database"

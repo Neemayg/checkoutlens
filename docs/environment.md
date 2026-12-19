@@ -8,6 +8,9 @@ Every variable the code or the Compose files read. **Secret** values must never 
 | `POSTGRES_DB` | same | Database name | No | `checkoutlens` | Non-secret |
 | `POSTGRES_PASSWORD` | same | Database password | **Yes** (Compose refuses to start without it) | none | **Secret** |
 | `DATABASE_URL` | API, worker, eval CLI | Connection string. Built by Compose from the three above; set by hand only outside Compose | **Yes** | none | **Secret** (contains the password) |
+| `CL_MIGRATOR_DB_PASSWORD` | migrate service | Password of the `cl_migrator` role (owns the schema; runs migrations). 16+ characters, different from every other password | **Yes** | none | **Secret** |
+| `CL_API_DB_PASSWORD` | API | Password of `cl_api` (the API's database role). 16+ characters | **Yes** | none | **Secret** |
+| `CL_WORKER_DB_PASSWORD` | worker | Password of `cl_worker` (the worker's database role). 16+ characters | **Yes** | none | **Secret** |
 | `CL_ADMIN_TOKEN` | API | Bearer token for every `/v1` route and the dashboard sign-in. The API refuses to start if shorter than 32 characters | **Yes** | none | **Secret** |
 | `CL_TRUSTED_PROXIES` | API | Comma-separated IPs/CIDRs of reverse proxies whose `X-Forwarded-For` is believed, for sign-in throttling. Empty means the header is never read. A bad entry stops start-up | No | empty | Non-secret |
 | `CL_BROWSER_TOKEN` | browser container (as the control path), Compose (builds the worker's URL) | Credential for the browser control connection; the server refuses to start with fewer than 32 characters | **Yes** in the stack | none | **Secret** |
@@ -37,6 +40,9 @@ Every variable the code or the Compose files read. **Secret** values must never 
 POSTGRES_USER=checkoutlens
 POSTGRES_DB=checkoutlens
 POSTGRES_PASSWORD=<generate-your-own>
+CL_MIGRATOR_DB_PASSWORD=<generate-your-own-16+-chars>
+CL_API_DB_PASSWORD=<generate-your-own-16+-chars>
+CL_WORKER_DB_PASSWORD=<generate-your-own-16+-chars>
 CL_ADMIN_TOKEN=<generate-your-own-32+-chars>
 CL_BROWSER_TOKEN=<generate-your-own-32+-chars>
 CL_TRUSTED_PROXIES=172.30.10.0/24      # deployment only: the reverse proxy's network

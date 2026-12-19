@@ -5,8 +5,11 @@ TABLES=(targets audit_runs jobs audit_steps device_runs artefacts findings evide
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-psql_db() {  # $1 database; stdin = SQL. Credentials come from the db container's own env.
-  $COMPOSE exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$0" -v ON_ERROR_STOP=1 -At' "$1"
+# Backups and their verification read through cl_backup (pg_read_all_data, no write rights, no
+# password: it exists only on the database container's local socket). Only creating and dropping
+# the scratch database during a restore uses the superuser (change D).
+psql_db() {  # $1 database; $2 role (default cl_backup); stdin = SQL.
+  $COMPOSE exec -T db sh -c 'psql -U "$1" -d "$0" -v ON_ERROR_STOP=1 -At' "$1" "${2:-cl_backup}"
 }
 
 table_counts() {  # $1 database -> JSON {table: rows}
