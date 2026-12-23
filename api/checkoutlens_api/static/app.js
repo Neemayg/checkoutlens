@@ -384,15 +384,25 @@ const SPLIT_NOTES = {
 
 const pct = (v) => (v === null || v === undefined ? "—" : `${Math.round(v * 100)}%`);
 
+// "3 of 3 scenarios (95% interval 44–100%)": a perfect score on three scenarios is weak evidence,
+// so the count and interval sit beside it. Summaries stored before harness 1.3 have neither.
+function perScenario(m) {
+  const v = m.scenario_level;
+  if (!v) return "not recorded";
+  if (!v.positive) return "no cases";
+  const [lo, hi] = v.recall_ci95.map((x) => Math.round(x * 100));
+  return `${v.found} of ${v.positive} (95% interval ${lo}–${hi}%)`;
+}
+
 function evalTable(s) {
   return h("table", {},
     h("thead", {}, h("tr", {},
       ["Pattern", "Found (TP)", "Missed (FN)", "False alarms (FP)", "Correctly clear (TN)",
-       "Precision", "Recall", "False-alarm rate", "Not evaluated"].map((c) => h("th", { scope: "col" }, c)))),
+       "Precision", "Recall", "Scenarios found", "False-alarm rate", "Not evaluated"].map((c) => h("th", { scope: "col" }, c)))),
     h("tbody", {}, Object.entries(s.per_pattern).map(([p, m]) => h("tr", {},
       h("td", {}, patternName(p)), h("td", {}, String(m.TP)), h("td", {}, String(m.FN)),
       h("td", {}, String(m.FP)), h("td", {}, String(m.TN)), h("td", {}, pct(m.precision)),
-      h("td", {}, m.TP + m.FN ? pct(m.recall) : "no cases"), h("td", {}, pct(m.fp_rate)),
+      h("td", {}, m.TP + m.FN ? pct(m.recall) : "no cases"), h("td", {}, perScenario(m)), h("td", {}, pct(m.fp_rate)),
       h("td", {}, pct(m.not_evaluated_rate))))));
 }
 

@@ -19,6 +19,10 @@ CLOCK_TIME_BEFORE_RE = re.compile(r"\b(at|by|until|till|before|on)\s*$", re.IGNO
 # Wording that promises an end, with a number, which we could not read as a countdown.
 ENDS_WORDING_RE = re.compile(
     r"\b(ends? in|ending in|expires? in|expiring in|time left|remaining)\b", re.IGNORECASE)
+# Unit-style durations count as a countdown only with explicit remaining-time wording; "valid
+# for 7 days only", "delivery in 3 hrs" and "updated 5 min ago" are static durations.
+UNIT_COUNTDOWN_WORDING_RE = re.compile(
+    r"\b(ends? in|ending in|expires? in|expiring in|time left|left|remaining)\b", re.IGNORECASE)
 ENDED_RE = re.compile(r"\b(ended|expired|sale over)\b", re.IGNORECASE)
 
 
@@ -44,7 +48,7 @@ def parse_timer(text: str, context: str = "") -> Timer | None:
         if ENDED_RE.search(text):
             return Timer(text, ctx, None, bool(URGENCY_RE.search(ctx)), True)
         units = UNIT_RE.findall(text)
-        if units and URGENCY_RE.search(ctx):
+        if units and UNIT_COUNTDOWN_WORDING_RE.search(text):
             secs = sum(int(n) * UNIT_SECONDS[u[0].lower()] for n, u in units)
             return Timer(text, ctx, secs, True, False)
         if re.search(r"\d", text) and ENDS_WORDING_RE.search(ctx):

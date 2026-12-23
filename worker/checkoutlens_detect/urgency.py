@@ -45,17 +45,21 @@ def detect(tl: Timeline, device: str, probes: list[dict[str, Any]]) -> Finding |
                              "could be tested."})
         return None
     p = probed[0]
-    if p.get("ticks_within_session") is False:
-        # The number did not count down while we watched: not a countdown (for example a time
-        # of day or a fixed label), so a "reset across sessions" would be an artefact.
+    ticks = p.get("ticks_within_session")
+    if ticks is False and p.get("clock", {}).get("controlled") is not True:
+        # The number did not count down while we watched and moving the page clock did not move
+        # it: a time of day, a fixed label, or a countdown too coarse to see. A "reset across
+        # sessions" worked out from it would be an artefact.
         return not_evaluated(
             "false_urgency", NAME, device, "reading_does_not_count_down", limitations=[U4],
             signal={"probe": p},
             explanation={"why": "The number on the page did not count down while it was "
-                         "watched, so it is not behaving as a countdown and no reset across "
-                         "sessions can be inferred from it."})
+                         "watched. It may be a time of day, a fixed label, or a countdown "
+                         "shown too coarsely to see change, so no reset can be inferred."})
     shift = p.get("deadline_shift_s")
-    u1 = shift is not None and shift >= U1_MIN_SHIFT_S
+    # A reading in whole minutes stays the same for up to a minute, which looks like a later
+    # deadline in the second session: U1 needs a reading that was seen to count down.
+    u1 = shift is not None and shift >= U1_MIN_SHIFT_S and ticks is not False
     clock = p.get("clock", {})
     controlled = clock.get("controlled") is True
     after = clock.get("after_expiry_remaining_s")

@@ -98,6 +98,12 @@ def build_timeline(steps: list[dict[str, Any]]) -> Timeline:
     for sp in pages:
         disclosures.setdefault(sp.stage, []).extend(sp.page.disclosures)
     warnings = sorted({f"{sp.stage}:{w}" for sp in pages for w in sp.page.warnings})
+    # A checkout summary that was captured but showed no bill we could read (frames, canvas, a
+    # currency we do not parse...) is "not evaluated", never "nothing found" (DET-11). This holds
+    # even when an earlier page had a readable bill: the final amount is what was not seen.
+    summaries = [sp for sp in pages if sp.stage == "checkout_summary"]
+    if summaries and all(sp.page.ledger_status == "no_bill" for sp in summaries):
+        warnings.append("checkout_summary:bill_not_found")
     return Timeline(pages, ledger, first_seen, diffs, changes, disclosures, warnings)
 
 

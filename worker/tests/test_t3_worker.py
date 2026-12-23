@@ -31,6 +31,7 @@ from checkoutlens_worker.retention import (  # noqa: E402
     cleanup_expired,
     cleanup_orphans,
     delete_audit,
+    scrub_expired_text,
 )
 from patternlab.app import TRAP_BEARER, TRAP_COOKIE_VALUE  # noqa: E402
 
@@ -261,6 +262,24 @@ def test_t3_22_expiry_and_delete_leave_no_files(conn: psycopg.Connection[Any], t
     assert cleanup_expired(conn, tmp_path) == 1
     assert not (tmp_path / expired).exists()
     assert _one(conn, "SELECT count(*) FROM artefacts WHERE path = %s", expired)[0] == 0
+    # DET-12: page text kept in the database expires too. Only expired runs are scrubbed.
+    steps_before = _one(conn, "SELECT count(*) FROM audit_steps WHERE run_id = %s "
+                              "AND record <> '{}'::jsonb", run_id)[0]
+    assert steps_before > 0
+    assert _one(conn, "SELECT text_expires_at IS NOT NULL FROM audit_runs WHERE id = %s",
+                run_id)[0] is True
+    conn.commit()
+    assert scrub_expired_text(conn) == 0
+    assert _one(conn, "SELECT count(*) FROM audit_steps WHERE run_id = %s AND record <> '{}'"
+                      "::jsonb", run_id)[0] == steps_before
+    with conn.transaction():
+        conn.execute("UPDATE audit_runs SET text_expires_at = now() - interval '1 day' "
+                     "WHERE id = %s", (run_id,))
+    assert scrub_expired_text(conn) >= 1
+    assert _one(conn, "SELECT count(*) FROM audit_steps WHERE run_id = %s AND record <> '{}'"
+                      "::jsonb", run_id)[0] == 0
+    assert _one(conn, "SELECT count(*) FROM evidence WHERE run_id = %s AND payload ? 'text'",
+                run_id)[0] == 0
     delete_audit(conn, tmp_path, run_id)
     assert not (tmp_path / str(run_id)).exists()
     for table in ("audit_runs", "jobs", "audit_steps", "artefacts", "guard_events", "device_runs"):

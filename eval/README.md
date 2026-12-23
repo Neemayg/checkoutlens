@@ -9,6 +9,7 @@ CHECKOUTLENS_ALLOW_HELDOUT=1 PYTHONPATH=worker:patternlab:eval \
 ```
 
 - Results are reported **per pattern and per split** (dev, held-out, real-world). They are never combined into one number.
+- Since harness 1.3 a hit must be at the stage, and about the target, that the manifest names. Anything else counts as both a miss and a false alarm. Results also give counts per scenario with a 95% Wilson interval: two devices see the same page, so quote the scenario counts.
 - Metrics: TP, FP, FN, TN, precision, recall, F1, false-positive rate and not-evaluated rate. "Uncertain" and "expected not evaluated" cases are counted separately, with a per-family breakdown.
 - This package is the only code allowed to load held-out scenarios (`scripts/check_heldout_isolation.py` allowlists `eval/`). The held-out run still needs the environment switch above, set on purpose.
 - `--db` stores the summary in `eval_runs`. The dashboard's Evaluation page shows the latest summary per split.
@@ -21,6 +22,9 @@ CHECKOUTLENS_ALLOW_HELDOUT=1 PYTHONPATH=worker:patternlab:eval \
 | 11 Dec 2026 | held-out (7 × 2), **first run** (v1 patterns only) | `results/2026-12-11-heldout.md` |
 | 12 Dec 2026 | dev, detector 2.0.0 (7 patterns) | `results/2026-12-12-dev.md` |
 | 12 Dec 2026 | held-out, detector 2.0.0, first run of the four v2 patterns | `results/2026-12-12-heldout.md` |
+| 12 Dec 2026 | held-out batch B (12 × 2), detector 2.0.0 | `results/2026-12-12-heldout_b.md` |
+
+The two held-out batches have not been run with detector 2.1.0 (the review fixes). Their stored results describe 2.0.0, scored by the older rule.
 
 What they don't show:
 - PatternLab and its manifests were written by the same author as the detectors (roadmap risk U-R6), so even held-out scores are optimistic.

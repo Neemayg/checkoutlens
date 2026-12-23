@@ -6,8 +6,8 @@
 - Direct dependencies are pinned to exact versions in `api/`, `worker/`, `patternlab/requirements.txt`
   and `requirements-dev.txt`; `pip-audit` checks each file against the advisory database in CI.
 - GitHub Actions are pinned by commit SHA. Trivy is pinned by tag.
-- New: `.github/dependabot.yml` (updates arrive as reviewable pull requests, tested by CI) and
-  `.github/workflows/scheduled-scan.yml` (weekly rebuild, vulnerability scan and a CycloneDX bill of
+- Dependabot is not configured (removed on 20 Dec 2026 by owner decision, to return under an agreed
+  policy). `.github/workflows/scheduled-scan.yml` stays (weekly rebuild, vulnerability scan and a CycloneDX bill of
   materials per image; the component counts are printed, the files are not stored yet because a SHA-pinned
   upload-artifact action could not be verified from the workspace).
 

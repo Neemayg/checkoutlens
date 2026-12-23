@@ -197,12 +197,15 @@ def commit_result(conn: psycopg.Connection[Any], job: Job, owner: str,
                          ev["redaction_version"], Jsonb(ev["payload"])))
         conn.execute(
             """UPDATE audit_runs SET status = %s, failure_reason = %s, completed_attempt = %s,
-                                     finished_at = now() WHERE id = %s""",
-            (result["status"], result.get("failure_reason") or None, a, rid))
+                                     finished_at = now(),
+                                     text_expires_at = now() + make_interval(secs => %s)
+                   WHERE id = %s""",
+            (result["status"], result.get("failure_reason") or None, a, TEXT_RETENTION_S, rid))
         conn.execute("UPDATE jobs SET state = 'done', lease_owner = NULL, lease_until = NULL "
                      "WHERE id = %s", (job.id,))
 
 
+TEXT_RETENTION_S = int(os.environ.get("CL_TEXT_RETENTION_S", str(30 * 24 * 3600)))
 RETRY_BACKOFF_S = int(os.environ.get("CL_RETRY_BACKOFF_S", "30"))
 
 

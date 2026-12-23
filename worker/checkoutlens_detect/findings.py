@@ -9,7 +9,7 @@ from checkoutlens_core.constants import BANNED_TERMS, FINDING_STATUS_OBSERVED
 
 Status = Literal["observed", "not_evaluated"]
 Confidence = Literal["high", "medium", "low"]
-DETECTOR_VERSION = "2.0.0"   # 2.x: Phase 9 adds the v2 patterns
+DETECTOR_VERSION = "2.1.0"   # 2.0: Phase 9 adds the v2 patterns; 2.1: review fixes DET-02..13
 # Words a finding must never use: the shared banned list plus words that would
 # overstate what a detector can know.
 FORBIDDEN_WORDS: tuple[str, ...] = (*BANNED_TERMS, "confirmed", "proven", "fraud", "deceptive")

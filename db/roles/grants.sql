@@ -22,6 +22,9 @@ GRANT SELECT ON artefacts, audit_runs, audit_steps, device_runs, evidence, findi
 GRANT INSERT ON artefacts, audit_runs, audit_steps, device_runs, evidence, findings,
                 guard_events, jobs TO cl_worker;
 GRANT UPDATE ON audit_runs, jobs TO cl_worker;
+-- Text retention (review DET-12) blanks these two columns and nothing else.
+GRANT UPDATE (record) ON audit_steps TO cl_worker;
+GRANT UPDATE (payload) ON evidence TO cl_worker;
 GRANT DELETE ON artefacts, audit_runs, audit_steps, device_runs, evidence, findings,
                 guard_events TO cl_worker;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO cl_worker;

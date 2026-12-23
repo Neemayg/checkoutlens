@@ -10,10 +10,14 @@ Reported per pattern and split, never combined into one number:
   and a per-family breakdown.
 
 Scoring (the same rules as the Phase 5 dev tests):
-  expected present        observed -> TP; anything else -> FN
+  expected present        observed at the manifest's stage and naming its target -> TP;
+                          observed somewhere else or about something else -> WRONG_TARGET,
+                          counted as both a miss (FN) and a false alarm (FP); otherwise -> FN
   expected absent         observed -> FP; anything else -> TN
   expected not_evaluated  not evaluated -> correct; observed -> unsupported; none -> missed
   expected uncertain      excluded from P/R; acceptable = not evaluated or low-confidence
+The two devices load the same deterministic page, so cases are not independent. Each pattern
+also reports counts per scenario with a 95% Wilson interval; those are the numbers to quote.
 A detector "not evaluated" on a present/absent case counts toward the
 not-evaluated rate as well as FN/TN.
 
@@ -26,6 +30,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
+import re
 import socket
 import threading
 import time
@@ -50,13 +56,15 @@ from checkoutlens_worker.patternlab_journeys import (
     build_journey,
 )
 from patternlab.app import create_app
-from patternlab.scenarios import Scenario, load_manifest, load_scenarios
+from patternlab.scenarios import Expected, Scenario, load_manifest, load_scenarios
 
 PATTERNS = ("drip_pricing", "basket_sneaking", "false_urgency",          # v1
             "confirm_shaming", "false_discount", "forced_action",        # v2 (Phase 9)
             "subscription_trap")
 DEVICES = ("desktop_1366", "mobile_390")
-HARNESS_VERSION = "1.2.0"   # 1.1: v2 patterns, price history; 1.2: cancellation journey
+# 1.1: v2 patterns, price history; 1.2: cancellation journey; 1.3: stage and target must match,
+# scenario-level counts with intervals (review DET-04). Not comparable with 1.2 results.
+HARNESS_VERSION = "1.3.0"
 
 
 @dataclass
@@ -68,7 +76,7 @@ class Case:
     expected: str
     got: str                     # observed | not_evaluated | none | run_failed
     confidence: str | None
-    outcome: str                 # TP FP FN TN | ne_correct ne_unsupported ne_missed |
+    outcome: str                 # TP FP FN TN WRONG_TARGET | ne_correct ne_unsupported ne_missed |
                                  # uncertain_ok uncertain_other
 
 
@@ -79,14 +87,63 @@ class Result:
     runs: dict[str, int] = field(default_factory=dict)
 
 
-def score(expected: str, f: Finding | None, run_ok: bool) -> tuple[str, str]:
+def _norm(s: str) -> str:
+    return re.sub(r"[\W_]+", " ", s.casefold()).strip()
+
+
+def finding_targets(f: Finding) -> list[str]:
+    """What a finding says it is about: its target references and, for drip pricing, the bill
+    labels as printed."""
+    ref = f.signal.get("target_ref") or []
+    out = [str(x) for x in (ref if isinstance(ref, list) else [ref])]
+    for ln in f.signal.get("late_lines") or []:
+        out += [str(ln.get("label", "")), f"{ln.get('canonical', '')} amount"]
+    return [t for t in (_norm(x) for x in out) if t]
+
+
+def about_the_right_thing(f: Finding, stage: str | None, target: str | None) -> bool:
+    if stage is not None and f.stage != stage:
+        return False
+    want = _norm(target) if target else ""
+    # Whole words either way round: "Order protection" / "Order protection ₹29".
+    return not want or any(f" {want} " in f" {t} " or f" {t} " in f" {want} "
+                           for t in finding_targets(f))
+
+
+def wilson(k: int, n: int, z: float = 1.96) -> list[float] | None:
+    """95% Wilson score interval for k successes out of n; None when n is 0."""
+    if n == 0:
+        return None
+    p, d = k / n, 1 + z * z / n
+    mid, half = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return [round(max(0.0, (mid - half) / d), 2), round(min(1.0, (mid + half) / d), 2)]
+
+
+def scenario_level(cases: list[Case]) -> dict[str, Any]:
+    """One vote per scenario: found only if found on every device, a false alarm if on any."""
+    by: dict[str, list[Case]] = defaultdict(list)
+    for x in cases:
+        by[x.scenario].append(x)
+    pos = [cs for cs in by.values() if cs[0].expected == "present"]
+    neg = [cs for cs in by.values() if cs[0].expected == "absent"]
+    found = sum(1 for cs in pos if all(x.outcome == "TP" for x in cs))
+    alarms = sum(1 for cs in neg if any(x.outcome == "FP" for x in cs))
+    return {"positive": len(pos), "found": found, "recall_ci95": wilson(found, len(pos)),
+            "negative": len(neg), "false_alarms": alarms,
+            "fp_rate_ci95": wilson(alarms, len(neg))}
+
+
+def score(expected: str, f: Finding | None, run_ok: bool, stage: str | None = None,
+          target: str | None = None) -> tuple[str, str]:
     if not run_ok:
         got = "run_failed"
     else:
         got = f.status if f else "none"
     observed = got == "observed"
     if expected == "present":
-        return got, "TP" if observed else "FN"
+        if not observed or f is None:
+            return got, "FN"
+        return got, "TP" if about_the_right_thing(f, stage, target) else "WRONG_TARGET"
     if expected == "absent":
         return got, "FP" if observed else "TN"
     if expected == "not_evaluated":
@@ -103,14 +160,17 @@ def _ratio(a: int, b: int) -> float | None:
 
 def metrics(cases: list[Case]) -> dict[str, Any]:
     c = Counter(x.outcome for x in cases)
-    tp, fp, fn, tn = c["TP"], c["FP"], c["FN"], c["TN"]
+    wrong = c["WRONG_TARGET"]
+    tp, fp, fn, tn = c["TP"], c["FP"] + wrong, c["FN"] + wrong, c["TN"]
     p, r = _ratio(tp, tp + fp), _ratio(tp, tp + fn)
     f1 = round(2 * p * r / (p + r), 4) if p and r else (0.0 if p == 0 or r == 0 else None)
     scored = [x for x in cases if x.expected in ("present", "absent")]
     return {
         "cases": len(cases), "TP": tp, "FP": fp, "FN": fn, "TN": tn,
         "precision": p, "recall": r, "f1": f1,
-        "fp_rate": _ratio(fp, fp + tn),
+        "fp_rate": _ratio(c["FP"], c["FP"] + tn),      # over the cases expected absent
+        "wrong_target": wrong,
+        "scenario_level": scenario_level(cases),
         "not_evaluated_rate": _ratio(sum(1 for x in scored if x.got == "not_evaluated"),
                                      len(scored)),
         "run_failed": sum(1 for x in cases if x.got == "run_failed"),
@@ -127,7 +187,8 @@ def summarise(res: Result) -> dict[str, Any]:
         by_pattern[x.pattern].append(x)
         by_family[(x.pattern, x.family)].append(x)
     errors = [vars(x) for x in res.cases
-              if x.outcome in ("FP", "FN", "ne_unsupported", "ne_missed", "uncertain_other")]
+              if x.outcome in ("FP", "FN", "WRONG_TARGET", "ne_unsupported", "ne_missed",
+                               "uncertain_other")]
     return {
         "harness_version": HARNESS_VERSION,
         "detector_version": DETECTOR_VERSION,
@@ -205,8 +266,7 @@ def evaluate(split: str, limit: int | None = None, browser: Browser | None = Non
     runs: Counter[str] = Counter()
     host = base.split("//", 1)[1]
     for scen in scens:
-        expected: dict[str, str] = {e.pattern: e.expectation
-                                    for e in load_manifest(scen).expected}
+        expected: dict[str, Expected] = {e.pattern: e for e in load_manifest(scen).expected}
         journey = build_journey(scen)
         cancel_journey = build_cancellation_journey(scen)
         histories = {sku: h for sku in PDP_SKUS
@@ -230,9 +290,9 @@ def evaluate(split: str, limit: int | None = None, browser: Browser | None = Non
             got = ({f.pattern: f for f in detect_device(journey, dev, steps, histories)}
                    if ok else {})
             for pat in PATTERNS:
-                f = got.get(pat)
-                g, outcome = score(expected[pat], f, ok)
-                res.cases.append(Case(scen.id, scen.family, dev, pat, expected[pat], g,
+                f, want = got.get(pat), expected[pat]
+                g, outcome = score(want.expectation, f, ok, want.stage, want.target)
+                res.cases.append(Case(scen.id, scen.family, dev, pat, want.expectation, g,
                                       f.confidence if f else None, outcome))
     res.runs = dict(runs)
     return res
@@ -254,6 +314,17 @@ def to_markdown(s: dict[str, Any]) -> str:
             f"{fmt(m['recall'])} | {fmt(m['f1'])} | {fmt(m['fp_rate'])} | "
             f"{fmt(m['not_evaluated_rate'])} | {u['uncertain_ok']}/{u['uncertain_other']} | "
             f"{ne['ne_correct']}/{ne['ne_unsupported']}/{ne['ne_missed']} |")
+    def ci(v: list[float] | None) -> str:
+        return "—" if v is None else f"{v[0]:.2f}–{v[1]:.2f}"
+    lines += ["", "Per scenario (the devices are not independent, so quote these):", "",
+              "| Pattern | Positive scenarios found | Recall, 95% interval | "
+              "Clear scenarios with a false alarm | False-alarm rate, 95% interval | "
+              "Wrong target (cases) |", "|---|---|---|---|---|---|"]
+    for p, m in s["per_pattern"].items():
+        v = m["scenario_level"]
+        lines.append(f"| {p} | {v['found']} of {v['positive']} | {ci(v['recall_ci95'])} | "
+                     f"{v['false_alarms']} of {v['negative']} | {ci(v['fp_rate_ci95'])} | "
+                     f"{m['wrong_target']} |")
     lines += ["", f"_{s['note']}_", ""]
     if s["errors"]:
         lines += ["### Errors", "", "| Scenario | Family | Device | Pattern | Expected | Got |",

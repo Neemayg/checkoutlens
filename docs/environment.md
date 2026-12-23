@@ -22,8 +22,14 @@ Every variable the code or the Compose files read. **Secret** values must never 
 | `CL_PROFILE` | worker | `dev` (PatternLab only), `production` (nothing allowed until a target is reviewed), `test` | No | `production` | Non-secret |
 | `CL_LEASE_S` | worker | Seconds a job lease lasts before another worker may take it | No | queue default | Non-secret |
 | `CL_HEARTBEAT_S` | worker | Seconds between lease heartbeats; keep well below `CL_LEASE_S` | No | queue default | Non-secret |
+| `CL_SHUTDOWN_GRACE_S` | worker | On a stop signal, seconds a running audit may still finish before it is handed back to the queue. Keep below the container's stop grace period (90 s) | No | `60` | Non-secret |
+| `CL_RETRY_BACKOFF_S` | worker | Seconds before a failed audit is retried, multiplied by the attempt number | No | `30` | Non-secret |
+| `CL_MAINTENANCE_EVERY_S` | worker | Seconds between retention sweeps | No | `600` | Non-secret |
+| `CL_TEXT_RETENTION_S` | worker | How long page text (step records and quoted evidence text) is kept in the database after an audit finishes | No | `2592000` (30 days) | Non-secret |
+| `CL_ARTEFACT_OWNER` | `scripts/restore.sh` | `uid:gid` to own the restored evidence files | No | unset | Non-secret |
+| `CL_RESTORE_ACCEPT_LOSS`, `CL_RESTORE_WITHOUT_SIDECAR` | `scripts/restore.sh` | `1` restores a backup that records lost evidence, or one without its checksum file. Set by a person for one restore, never by default | No | unset | Non-secret, **restricted** |
 | `CL_RUN_TIMEOUT_S` | worker | Hard limit for one browser run | No | `720` | Non-secret |
-| `PATTERNLAB_PROFILE` | PatternLab | `dev` or `production` (the production profile hides dev-only scenarios) | No | `production` | Non-secret |
+| `PATTERNLAB_PROFILE` | PatternLab | `dev` or `production` (both serve the development scenarios; neither serves the `/__traps` test pages, which need `test`. Held-out scenarios need the switch below in every profile) | No | `production` | Non-secret |
 | `PATTERNLAB_GST_MODE` | PatternLab | `inclusive` or exclusive tax display of the demo store | No | `inclusive` | Non-secret |
 | `CL_TRUSTED_HOSTNAME`, `CL_EDGE_HOST` | deployment files only | Public hostname for TLS (see `deploy/`) | For deployment | none | Non-secret |
 | `CHECKOUTLENS_ALLOW_HELDOUT` | eval CLI only | `1` lets the evaluation harness load held-out scenarios. Never set it for the API, worker or CI | No | unset | Non-secret, **restricted** |

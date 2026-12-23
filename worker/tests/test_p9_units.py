@@ -76,10 +76,12 @@ def test_forced_required_marketing_optin_is_medium() -> None:
     assert wording_problems(f) == []
 
 
-def test_forced_disabled_continue_until_ticked_is_medium_and_both_is_high() -> None:
+def test_forced_disabled_continue_is_low_alone_and_both_is_high() -> None:
+    # Review DET-06: a disabled button beside an unticked box is only an observation (the
+    # runner never ticks the box to see whether it enables the button), so it is low alone.
     gate = ctl("Continue to payment", disabled=True)
     only_gate = forced_action.detect(tl(page("checkout_address", [optin(), gate])), "d")
-    assert only_gate and only_gate.confidence == "medium"
+    assert only_gate and only_gate.confidence == "low"
     assert only_gate.signal_ids == ["F2_continue_disabled_until_ticked"]
     both = forced_action.detect(tl(page("checkout_address", [optin(required=True), gate])), "d")
     assert both and both.confidence == "high" and len(both.signal_ids) == 2

@@ -272,7 +272,9 @@ def maintenance(conn: psycopg.Connection[Any], cfg: Config) -> None:
     and attempt directories no committed run uses. Runs between jobs, never during one."""
     expired = retention.cleanup_expired(conn, cfg.artefact_root)
     orphans = retention.cleanup_orphans(conn, cfg.artefact_root, min_age_s=900)
+    scrubbed = retention.scrub_expired_text(conn)
     print(json.dumps({"event": "maintenance", "expired_artefacts": expired,
+                      "text_scrubbed_runs": scrubbed,
                       "orphan_attempt_dirs": orphans}), flush=True)
 
 

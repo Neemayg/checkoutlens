@@ -11,7 +11,7 @@ Status: **written and checked, never started.** No live deployment happens witho
 1. Review the Compose topology in `docs/security-verification.md` (browser isolation is implemented and CI-verified).
 2. Provide `POSTGRES_PASSWORD`, `CL_ADMIN_TOKEN` and `CL_BROWSER_TOKEN` (32+ characters each) and `CL_EDGE_HOST` through the host's secret store, not the repository (`docs/environment.md`).
 3. Pin the Caddy image by digest.
-4. Decide on backups for the Postgres volume and the artefact volume (not designed yet).
+4. Schedule `scripts/backup.sh`, choose where off-site copies go, and rehearse `scripts/restore.sh` once (`docs/backup-recovery.md`).
 5. Run one API replica only (the sign-in throttle is in memory).
 6. Point DNS for `CL_EDGE_HOST` at the host; ports 80 and 443 must be reachable for certificate issuance.
 

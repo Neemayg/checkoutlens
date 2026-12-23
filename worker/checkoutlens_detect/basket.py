@@ -61,6 +61,12 @@ def detect(tl: Timeline, device: str, intended: list[str],
                 pre_ticked.append({"control": c.name, "stage": sp.stage,
                                    "price_paise": c.price_paise})
     final = tl.ledger[-1] if tl.ledger else None
+    if final is None and "checkout_summary:bill_not_found" in tl.warnings:
+        return not_evaluated("basket_sneaking", NAME, device, "bill_not_found",
+                             signal={"pre_ticked": pre_ticked},
+                             explanation={"why": "The checkout summary was captured but no bill "
+                                          "could be read from it, so added items and add-on "
+                                          "charges could not be checked."})
     images = any(w.endswith(":prices_as_images") for w in tl.warnings)
     if final is None or final.status == "not_evaluated":
         if pre_ticked or images:
@@ -119,7 +125,9 @@ def detect(tl: Timeline, device: str, intended: list[str],
                 + [m["item"] for m in more]},
         explanation={
             "what": what,
-            "why": "The journey never selected this; it was present on first sight.",
+            "why": ("The journey never selected this; it was present on first sight."
+                    if first or unintended else
+                    "The journey did not change a quantity between these pages."),
             "expected": "Extra items or paid services are expected to be added only with the "
                         "user's consent (Guidelines for Prevention and Regulation of Dark "
                         "Patterns, 2023: basket sneaking).",

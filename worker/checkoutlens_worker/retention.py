@@ -34,6 +34,22 @@ def cleanup_expired(conn: psycopg.Connection[Any], root: Path) -> int:
     return len(rows)
 
 
+def scrub_expired_text(conn: psycopg.Connection[Any]) -> int:
+    """Blank the page text kept in the database once its run's text has expired: step records
+    (ARIA and DOM extracts) and the quoted row text in evidence payloads. The findings
+    themselves and their hashes stay until the audit is deleted. Returns runs scrubbed."""
+    with conn.transaction():
+        runs = [r for (r,) in conn.execute(
+            "SELECT id FROM audit_runs WHERE text_expires_at < now()").fetchall()]
+        for rid in runs:
+            conn.execute("UPDATE audit_steps SET record = '{}'::jsonb WHERE run_id = %s "
+                         "AND record <> '{}'::jsonb", (rid,))
+            conn.execute("UPDATE evidence SET payload = payload - 'text' WHERE run_id = %s "
+                         "AND payload ? 'text'", (rid,))
+            conn.execute("UPDATE audit_runs SET text_expires_at = NULL WHERE id = %s", (rid,))
+    return len(runs)
+
+
 def cleanup_orphans(conn: psycopg.Connection[Any], root: Path, min_age_s: float = 0) -> int:
     """Remove attempt directories that hold no committed run's files. Directories touched in
     the last `min_age_s` seconds are left alone, so another worker's in-progress attempt that

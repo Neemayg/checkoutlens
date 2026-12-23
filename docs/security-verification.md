@@ -77,15 +77,15 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 | Deployment overlay parses; only the edge publishes publicly; trusted proxy is the edge address; proxy stays on the PatternLab-only allow-list | `scripts/check_deploy_config.sh` (CI, config only, nothing started) | Auto |
 | TLS certificate issued and renewed; HSTS present | Caddy at first start | **Manual**, at deployment |
 | Database not published; volumes private | `check_deploy_config.sh` | Auto |
-| Backups and restore of the database and artefacts | Not designed yet | Open |
+| Backups and restore of the database and artefacts | `scripts/backup.sh`, `scripts/restore.sh`; round trip, wrong passphrase, damaged file, missing checksum and lost evidence in `scripts/stack_backup_test.sh` (CI). See `docs/backup-recovery.md` | Auto. Off-site copies and the schedule are **Manual**, at deployment |
 
 ## 9. Dependency and supply chain
 | Check | How | Status |
 |---|---|---|
 | Base images pinned by digest where used (Postgres, Playwright); Caddy pinned by tag only | Compose and Dockerfiles | Auto/Partial. Pin the Caddy digest before deployment |
 | Python dependencies pinned | `requirements*.txt` | Auto |
-| Vulnerability scan of dependencies and images | **No scanner is wired into CI**, and installs are blocked in this workspace | Open |
-| Dependency updates | Not possible offline | Open |
+| Vulnerability scan of dependencies and images | `pip-audit` on every requirements file and Trivy on every image, on each push and weekly (`scheduled-scan.yml`) | Auto. A new advisory turns CI red until it is fixed; no exceptions are configured |
+| Dependency updates | Made by hand. Dependabot was removed on 20 Dec 2026 and returns only under an agreed policy. Transitive dependencies are not hash-locked (`docs/reproducible-builds.md`) | Open |
 
 ## 10. Held-out data isolation
 | Check | How | Status |

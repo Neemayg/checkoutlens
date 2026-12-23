@@ -7,6 +7,12 @@
   // Same rules as checkoutlens_extract.money: "free" counts only in capitals or as a last word.
   const MONEY = /(?:₹|Rs\.?|INR)\s*\d(?:[\d,]*\d)?(?:\.\d{1,2})?|\d(?:[\d,]*\d)?(?:\.\d{1,2})?\s*\/-|\bFREE\b|मुफ़्त|मुफ्त|फ्री|\b[Ff]ree\s*$/g;
   const TIMER = /\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d+\s*d\s+\d{1,2}:\d{2}/;
+  // Unit-style remaining time ("ends in 2h 15m", "3 hrs left"). Needs remaining-time wording, so
+  // delivery estimates and policy periods ("delivery in 3 days") are not collected.
+  const UNIT = "\\d+\\s*(?:days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\\b";
+  const UNIT_TIMER = new RegExp("\\b(?:ends?|ending|expires?|expiring)\\s+in\\b[^.]{0,40}\\d|" +
+    UNIT + "[^.]{0,12}\\b(?:left|remaining)\\b|\\btime left\\b[^.]{0,20}\\d", "i");
+  const isTimer = (t) => TIMER.test(t) || (t.length <= 200 && UNIT_TIMER.test(t));
   const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "INPUT", "SELECT", "TEXTAREA", "SVG"]);
   const norm = (s) => (s || "").replace(/\s+/g, " ").trim();
   // Text of an element: its text nodes, skipping scripts, styles and templates
@@ -121,7 +127,7 @@
   const timers = [];
   for (const el of all) {
     const t = text(el);
-    if (!TIMER.test(t) || [...el.children].some((c) => TIMER.test(text(c)))) continue;
+    if (!isTimer(t) || [...el.children].some((c) => isTimer(text(c)))) continue;
     const ctx = el.parentElement ? text(el.parentElement) : t;
     timers.push({ text: t, context: ctx.slice(0, 200), visible: visible(el), section: section(el),
                   box: box(el) });
@@ -139,9 +145,19 @@
                      section: section(el) });
   }
 
+  // Parts of the page this script cannot read: frames, canvases and shadow roots. Reported, so a
+  // check that finds nothing beside one can say "not evaluated" (closed shadow roots are not
+  // detectable from here).
+  let unread_regions = 0;
+  for (const el of document.body.querySelectorAll("*")) {
+    if (!(el.shadowRoot || el.tagName === "IFRAME" || el.tagName === "CANVAS") || !visible(el)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width >= 40 && r.height >= 16) unread_regions += 1;
+  }
+
   const headings = [...document.body.querySelectorAll("h1, h2, h3")].map((h) => ({
     level: Number(h.tagName[1]), text: text(h), visible: visible(h) }));
-  return { amounts, multi_amount_texts: multi, image_rows, controls, timers, headings, fee_texts,
+  return { amounts, multi_amount_texts: multi, image_rows, controls, timers, headings, fee_texts, unread_regions,
            lang: document.documentElement.lang || "",
            // Screenshot pixels per CSS pixel, for cropping evidence from the screenshot.
            dpr: window.devicePixelRatio || 1 };

@@ -15,11 +15,33 @@ from checkoutlens_eval.harness import (
     score,
     summarise,
     to_markdown,
+    wilson,
 )
 
 
 def _f(status: str = "observed", confidence: str | None = "high") -> Any:
-    return SimpleNamespace(status=status, confidence=confidence)
+    return SimpleNamespace(status=status, confidence=confidence, stage="checkout_summary",
+                           signal={"target_ref": ["fee"],
+                                   "late_lines": [{"label": "Handling fee", "canonical": "fee"}]})
+
+
+def test_a_finding_about_the_wrong_thing_is_not_a_hit() -> None:
+    """Review DET-04: the stage and target in the manifest have to match."""
+    assert score("present", _f(), True, "checkout_summary", "Handling fee")[1] == "TP"
+    assert score("present", _f(), True, "cart", "Handling fee")[1] == "WRONG_TARGET"
+    assert score("present", _f(), True, "checkout_summary", "Packaging charge")[1] \
+        == "WRONG_TARGET"
+    m = metrics([_case("present", "observed", "WRONG_TARGET")])
+    assert (m["TP"], m["FP"], m["FN"]) == (0, 1, 1) and m["recall"] == 0.0
+
+
+def test_scenario_level_counts_and_intervals() -> None:
+    assert wilson(0, 0) is None
+    assert wilson(1, 1) == [0.21, 1.0] and wilson(3, 3) == [0.44, 1.0]   # as in the review
+    a, b = _case("present", "observed", "TP"), _case("present", "none", "FN")
+    both = metrics([a, a])["scenario_level"]
+    assert (both["positive"], both["found"]) == (1, 1)       # two devices, one scenario
+    assert metrics([a, b])["scenario_level"]["found"] == 0   # found on one device only
 
 
 @pytest.mark.parametrize("expected,f,ok,outcome", [
@@ -81,4 +103,4 @@ def test_small_dev_run_end_to_end(browser: Browser, patternlab_url: str) -> None
     assert {c.outcome for c in res.cases} <= {"TP", "FP", "FN", "TN", "ne_correct",
                                              "ne_unsupported", "ne_missed", "uncertain_ok",
                                              "uncertain_other"}
-    assert not [c for c in res.cases if c.outcome in ("FP", "FN")]
+    assert not [c for c in res.cases if c.outcome in ("FP", "FN", "WRONG_TARGET")]

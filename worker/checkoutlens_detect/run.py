@@ -1,10 +1,11 @@
 """Run the detectors (v1: drip, basket, timer; v2: confirm shaming, false discount,
 forced action, subscription trap) over one device's runner steps."""
 
+import re
 from collections.abc import Callable
 from typing import Any
 
-from checkoutlens_extract.timeline import build_timeline
+from checkoutlens_extract.timeline import Timeline, build_timeline
 from checkoutlens_runner.journey import Journey
 
 from . import (
@@ -17,6 +18,38 @@ from . import (
     urgency,
 )
 from .findings import Finding, not_evaluated
+
+# "Plus" and "minus" only as a whole label: "Join Plus membership" is not a quantity control.
+QTY_NAME_RE = re.compile(
+    r"\b(quantity|qty)\b|^\s*(increase|decrease|plus|minus|add one more|[+\-−])\s*$", re.I)
+ADD_RE = re.compile(r"\badd (?:to|another|one more)\b", re.I)
+
+
+def _sets_quantity(step: Any) -> bool:
+    """The journey itself changes a quantity: number field, dropdown or +/- style click."""
+    role, name = getattr(step, "role", "") or "", getattr(step, "name", "") or ""
+    if step.op == "fill" and role == "spinbutton":
+        return True
+    return step.op in ("click", "fill", "select") and bool(QTY_NAME_RE.search(name))
+
+
+def _quantity_touched(journey_steps: list[Any]) -> bool:
+    """Any quantity change of the shopper's own, including adding to the cart more than once."""
+    adds = [s for s in journey_steps
+            if s.op == "click" and ADD_RE.search(getattr(s, "name", "") or "")]
+    return len(adds) > 1 or any(_sets_quantity(s) for s in journey_steps)
+
+
+BILL_PATTERNS = {"drip_pricing", "basket_sneaking"}
+
+
+def _unread_reason(tl: Timeline) -> str | None:
+    """Why "no finding" on the bill would be an overstatement, if it would be (DET-11)."""
+    if "checkout_summary:bill_not_found" in tl.warnings:
+        return "bill_not_found"
+    if "checkout_summary:unread_regions" in tl.warnings:
+        return "page_parts_not_readable"
+    return None
 
 
 def detect_device(journey: Journey, device: str, steps: list[dict[str, Any]],
@@ -40,8 +73,7 @@ def detect_device(journey: Journey, device: str, steps: list[dict[str, Any]],
         ("basket_sneaking", lambda: basket.detect(
             tl, device, [n for n in names if n], touched,
             intended_unresolved=bool(intended) and not all(names),
-            qty_touched=any(s.op == "fill" and getattr(s, "role", "") == "spinbutton"
-                            for s in journey.steps))),
+            qty_touched=_quantity_touched(list(journey.steps)))),
         ("false_urgency", lambda: urgency.detect(tl, device, probes)),
         ("confirm_shaming", lambda: confirm_shaming.detect(tl, device)),
         ("false_discount", lambda: false_discount.detect(tl, device, histories, target_kind)),
@@ -60,6 +92,11 @@ def detect_device(journey: Journey, device: str, steps: list[dict[str, Any]],
             f = not_evaluated(pattern, pattern, device, "detector_error",
                               explanation={"why": f"The check could not run on this page "
                                                   f"({type(e).__name__})."})
+        if f is None and pattern in BILL_PATTERNS and (why := _unread_reason(tl)):
+            f = not_evaluated(pattern, pattern, device, why, explanation={
+                "why": "Nothing was observed in the text that could be read, but the checkout "
+                       "summary has content this check cannot read, so the bill may be "
+                       "incomplete."})
         if f is not None:
             out.append(f)
     return out

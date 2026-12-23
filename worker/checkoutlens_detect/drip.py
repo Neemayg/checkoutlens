@@ -55,6 +55,12 @@ def _disclosure(tl: Timeline, line: Line, before: str) -> tuple[str, list[str]]:
 
 def detect(tl: Timeline, device: str) -> Finding | None:
     if not tl.ledger:
+        if "checkout_summary:bill_not_found" in tl.warnings:
+            return not_evaluated("drip_pricing", NAME, device, "bill_not_found",
+                                 explanation={"why": "The checkout summary was captured, but "
+                                              "no price breakdown could be read from it (it may "
+                                              "be drawn in a way this check cannot read), so "
+                                              "price changes could not be compared."})
         return None
     if any(e.status == "not_evaluated" and any(
             w == f"{e.stage}:prices_as_images" for w in tl.warnings) for e in tl.ledger):

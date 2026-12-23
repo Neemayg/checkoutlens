@@ -68,8 +68,17 @@ def _snaps_at(steps: list[dict[str, Any]], stage: str) -> list[dict[str, Any]]:
     return out[::-1]
 
 
+def _only(hits: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The single element a finding is about, or None. Two different elements that both fit
+    mean the evidence cannot say which one the finding refers to, so no crop is attached
+    rather than a verified picture of the wrong thing (review DET-10)."""
+    boxes = {tuple(h.get("box") or ()) for h in hits}
+    return hits[0] if len(boxes) == 1 else None
+
+
 def _amount_row(dom: dict[str, Any], label: str | None, paise: int | None,
-                contains: str | None = None) -> dict[str, Any] | None:
+                contains: str | None = None, struck: bool | None = None) -> dict[str, Any] | None:
+    hits: list[dict[str, Any]] = []
     for a in dom.get("amounts", []):
         if not a.get("visible") or _usable(a.get("box")) is None:
             continue
@@ -82,8 +91,10 @@ def _amount_row(dom: dict[str, Any], label: str | None, paise: int | None,
             continue
         if contains is not None and _norm(contains) not in row:
             continue
-        return dict(a)
-    return None
+        if struck is not None and bool(a.get("struck")) != struck:
+            continue
+        hits.append(dict(a))
+    return _only(hits)
 
 
 def locate(finding: dict[str, Any], steps: list[dict[str, Any]]) -> list[Located]:
@@ -102,7 +113,9 @@ def locate(finding: dict[str, Any], steps: list[dict[str, Any]]) -> list[Located
                 hit = _amount_row(dom, None, ev.get("amount_paise"), contains=str(ev["item"]))
                 what = "item_line"
             elif "price" in ev:
-                hit, what = _amount_row(dom, None, ev.get("amount_paise")), "price"
+                hit = _amount_row(dom, None, ev.get("amount_paise"),
+                                  struck={"was": True, "now": False}.get(str(ev["price"])))
+                what = "price"
             elif "control" in ev:
                 what = "control"
                 hit = next((c for c in dom.get("controls", [])
@@ -110,8 +123,8 @@ def locate(finding: dict[str, Any], steps: list[dict[str, Any]]) -> list[Located
                             and _usable(c.get("box"))), None)
             elif "probe" in ev:
                 what = "countdown"
-                hit = next((t for t in dom.get("timers", [])
-                            if t.get("visible") and _usable(t.get("box"))), None)
+                hit = _only([t for t in dom.get("timers", [])
+                             if t.get("visible") and _usable(t.get("box"))])
             if hit is None:
                 continue
             box = _usable(hit.get("box"))

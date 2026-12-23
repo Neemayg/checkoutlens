@@ -188,6 +188,13 @@ def test_the_workers_own_statements_run_under_the_worker_role(db: str) -> None:
                   "findings"):
         ok(db, "cl_worker", f"DELETE FROM {table} WHERE run_id = '{run}'")
     ok(db, "cl_worker", "DELETE FROM artefacts WHERE expires_at < now()")
+    # Text retention (DET-12): two columns may be blanked, nothing else on those tables.
+    ok(db, "cl_worker", "UPDATE audit_steps SET record = '{}'::jsonb WHERE run_id = "
+                        f"'{run}' AND record <> '{{}}'::jsonb")
+    ok(db, "cl_worker", f"UPDATE evidence SET payload = payload - 'text' WHERE run_id = '{run}'")
+    denied(db, "cl_worker", "UPDATE audit_steps SET stage = 'cart'")
+    denied(db, "cl_worker", "UPDATE evidence SET sha256 = NULL")
+    denied(db, "cl_api", "UPDATE audit_steps SET record = '{}'::jsonb")
     ok(db, "cl_worker", f"UPDATE jobs SET state = 'done', lease_owner = NULL, "
                         f"lease_until = NULL WHERE run_id = '{run}'")
     assert ok(db, "cl_api", f"SELECT status FROM audit_runs WHERE id = '{run}'") == "running"

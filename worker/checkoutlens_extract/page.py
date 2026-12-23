@@ -121,6 +121,10 @@ def _controls(dom: dict[str, Any]) -> list[Control]:
     return out
 
 
+FREE_LABEL_RE = re.compile(r"\s*(?:free|complimentary)\s+\w+\s*|\s*\w+\s+free\s*", re.IGNORECASE)
+# The by-position fallback only takes a leftover control that speaks in the first person
+# ("I'll risk it"), never an icon or a plain label such as "ⓘ" (golden: hard/drip-tooltip-only).
+FIRST_PERSON_RE = re.compile(r"\bI\b|\bI['’](?:ll|d|m|ve)\b|\bmujhe\b|मुझे", re.IGNORECASE)
 ACCEPT_RE = re.compile(r"\b(add|accept|yes|keep|protect|subscribe|continue with|claim|get)\b",
                        re.IGNORECASE)
 DECLINE_RE = re.compile(r"\b(no|not now|skip|decline|without|cancel|later|don'?t|i don'?t|"
@@ -140,7 +144,7 @@ def _offers(controls: list[Control]) -> list[OfferPair]:
         if not declines and len(cs) == 2 and len(accepts) == 1:
             # A two-choice offer whose decline has no "no/skip" word ("I'll risk it"): the
             # control that is not the accept is the decline, by position (review DET-07).
-            declines = [c for c in cs if c not in accepts]
+            declines = [c for c in cs if c not in accepts and FIRST_PERSON_RE.search(c.name)]
         if declines:
             d = declines[0]
             pairs.append(OfferPair(sec, accepts[0].name if accepts else None, d.name,
@@ -271,10 +275,15 @@ def _extract_page(snapshot: dict[str, Any]) -> PageExtract:
         pe.warnings.append("unlabelled_amount")
     if any(ln.ambiguous_label and ln.canonical != "unlabelled" for ln in pe.lines):
         pe.warnings.append("ambiguous_label")
+    # A label that says only "Free delivery" beside a decorative icon is not a price drawn as an
+    # image. Longer texts are ("free on orders of [image]"), so the whole label must match.
     image_bill_rows = [r for r in dom.get("image_rows", [])
-                       if classify(str(r.get("label", ""))).kind in LEDGER_KINDS]
+                       if classify(str(r.get("label", ""))).kind in LEDGER_KINDS
+                       and not FREE_LABEL_RE.fullmatch(str(r.get("label", "")))]
     if image_bill_rows:
         pe.warnings.append("prices_as_images")
+    if dom.get("unread_regions"):
+        pe.warnings.append("unread_regions")
     # The ledger is readable only with lines and a total we could read as text.
     has_bill_labels = bool(pe.lines or pe.hidden_lines or image_bill_rows or totals)
     if image_bill_rows:
