@@ -8,7 +8,7 @@ third-party auditing, live deployment or live-page case study has taken place or
 **Status words used below.**
 - *Implemented*: the code or configuration change is committed.
 - *Tested*: a regression test for it exists and passed (locally or in CI, stated).
-- *Verified*: it passed in the full CI run named, including the integrated Docker Compose stack where
+- *Verified*: it passed in the CI run named, including the integrated Docker Compose stack where
   the change touches containers, roles or backups.
 - *Unresolved*: not done, or only partly done. The gap is stated.
 
@@ -18,8 +18,7 @@ Reviewer reports: `/home/claude/review/{sec,det,rel}.md` in the development work
 
 | State (41 findings: 3 High, 38 Medium or Low, 0 Critical) | Count | Which |
 |---|---|---|
-| Verified in full CI | 27 | SEC-01, 02, 04, 05, 07 to 14; DET-01 to 03; REL-01 to 12 |
-| Implemented and tested locally, CI pending | 11 | DET-04 to DET-14 |
+| Verified in CI | 38 | SEC-01, 02, 04, 05, 07 to 14; DET-01 to 14; REL-01 to 12 |
 | Partly done | 2 | SEC-03 (Chromium sandbox), SEC-06 (hash locks) |
 | Open, blocked | 1 | DET-15 (Gazette PDF) |
 
@@ -46,17 +45,17 @@ None was dropped. DET-04 and DET-12 have parts that remain unresolved, stated in
 | DET-01 | Expired evidence never deleted | Verified | `4e90634` (worker runs retention); CI `c2585bb` |
 | DET-02 | Drip pricing false positives | Verified | `c2585bb`, validated on dev scenarios only; no held-out data used |
 | DET-03 | Held-out data isolation | Verified | `63a6b2a` (loaders and ground truth, every split) and `7e90026` (stores are served only with the switch; both batches intact; `patternlab/tests/test_g2_heldout_access.py`; isolation scan covers all text files) |
-| DET-04 | Eval scoring ignores what was found | Tested, CI pending | Stage and target must match the manifest; per-scenario counts with 95% intervals in results and dashboard. Dev re-scored (`eval/results/2026-12-23-dev.md`). **Unresolved part:** positives worded by someone other than the author |
-| DET-05 | Basket sneaking false positives | Tested, CI pending | Variant names, free add-ons, unresolved names, quantity increases. The shopper's own changes (number field, dropdown, +/-, adding twice) are never flagged. Limit: once the shopper changes any quantity, the quantity check is off for that audit |
-| DET-06 | Forced action asserts an untested cause | Tested, CI pending | Says what was seen, not why; low confidence alone; order updates are not marketing. The runner still does not tick the box to test the cause |
-| DET-07 | Confirm-shaming lexicon | Tested, CI pending | Neutral first-person declines are not flagged; a decline without a "no" word is paired only if it is in the first person |
-| DET-08 | Static time read as a countdown | Tested, CI pending | Times of day, delivery estimates and fixed durations are not countdowns, checked in a real browser. `72d4b53` parsed "2h 15m" but the page script never passed such text on; corrected in the follow-up commit. Minute-only countdowns are normally "not evaluated" |
-| DET-09 | Wording guard blocks whole reports | Tested, CI pending | Applies to CheckoutLens's own text and reviewer notes; quoted page text is exempt (tested both ways). A word list cannot catch every legal conclusion |
-| DET-10 | Evidence crops can show a different element | Tested, CI pending | A crop is attached only when exactly one element matches; struck and current prices are told apart |
-| DET-11 | Unreadable pages give silent "no finding" | Tested, CI pending | No bill found, or a frame, canvas or open shadow root on the order summary: "not evaluated". Such content is detected, not read. Closed shadow roots cannot be detected |
-| DET-12 | Textual evidence has no expiry | Tested, CI pending | Migration 0010: step records and quoted evidence text are blanked 30 days after the audit; wider redaction (UPI, card, PAN, split phone numbers). **Unresolved part:** quotes inside findings stay until the audit is deleted; names, street addresses and PIN codes are not redacted; the address block is not masked in screenshots |
-| DET-13 | False-discount percentage parser | Tested, CI pending | Decimals read whole; "up to", "extra" and bank or coupon offers ignored |
-| DET-14 | Stale documentation | Tested, CI pending | Backups, scanners, PatternLab profiles, evaluation results, evidence and held-out statements corrected in the README and docs |
+| DET-04 | Eval scoring ignores what was found | Verified | `fbb37b7`. Stage and target must match the manifest; per-scenario counts with 95% intervals in results and dashboard. Dev re-scored (`eval/results/2026-12-23-dev.md`). **Unresolved part:** positives worded by someone other than the author |
+| DET-05 | Basket sneaking false positives | Verified | `fbb37b7`. Variant names, free add-ons, unresolved names, quantity increases. The shopper's own changes (number field, dropdown, +/-, adding twice) are never flagged. Limit: once the shopper changes any quantity, the quantity check is off for that audit |
+| DET-06 | Forced action asserts an untested cause | Verified | `fbb37b7`. Says what was seen, not why; low confidence alone; order updates are not marketing. The runner still does not tick the box to test the cause |
+| DET-07 | Confirm-shaming lexicon | Verified | `fbb37b7`. Neutral first-person declines are not flagged; a decline without a "no" word is paired only if it is in the first person |
+| DET-08 | Static time read as a countdown | Verified | `fbb37b7`. Times of day, delivery estimates and fixed durations are not countdowns, checked in a real browser. `72d4b53` parsed "2h 15m" but the page script never passed such text on; corrected in the follow-up commit. Minute-only countdowns are normally "not evaluated" |
+| DET-09 | Wording guard blocks whole reports | Verified | `fbb37b7`. Applies to CheckoutLens's own text and reviewer notes; quoted page text is exempt (tested both ways). A word list cannot catch every legal conclusion |
+| DET-10 | Evidence crops can show a different element | Verified | `fbb37b7`. A crop is attached only when exactly one element matches; struck and current prices are told apart |
+| DET-11 | Unreadable pages give silent "no finding" | Verified | `fbb37b7`. No bill found, or a frame, canvas or open shadow root on the order summary: "not evaluated". Such content is detected, not read. Closed shadow roots cannot be detected |
+| DET-12 | Textual evidence has no expiry | Verified | `fbb37b7`. Migration 0010: step records and quoted evidence text are blanked 30 days after the audit; wider redaction (UPI, card, PAN, split phone numbers). **Unresolved part:** quotes inside findings stay until the audit is deleted; names, street addresses and PIN codes are not redacted; the address block is not masked in screenshots |
+| DET-13 | False-discount percentage parser | Verified | `fbb37b7`. Decimals read whole; "up to", "extra" and bank or coupon offers ignored |
+| DET-14 | Stale documentation | Verified | `fbb37b7`. Backups, scanners, PatternLab profiles, evaluation results, evidence and held-out statements corrected in the README and docs |
 | DET-15 | Unverified regulatory citation text | Open, blocked | Needs the official Gazette PDF from the owner |
 | REL-01 | Retention, orphan cleanup, audit deletion never run | Verified | `4e90634` |
 | REL-02 | Backup retention can delete good backups | Verified | `9211440` |
@@ -97,6 +96,9 @@ are unchanged and were not used for detector tuning.
   decline and that the DET-06 confidence had changed; `dependency-audit` failed on Pillow (below). The
   icon pairing was a regression and is fixed. The DET-06 expectation was updated on purpose, from
   medium to low.
+- `fbb37b7` (DET-04 to DET-14): **6 of 7 green**: python (962 tests), image-scan, secret-scan, docker-g0,
+  docker-g3, docker-stack. `dependency-audit` is red for Pillow only. "Verified" for these findings
+  means every job that exercises them passed; the run as a whole is not green.
 - The Chromium sandbox probe in CI `bc30d5b` reports that Chromium's sandbox does **not** start under
   Docker's default seccomp profile. The browser is not fully hardened.
 
@@ -110,6 +112,6 @@ pinned, or the owner decides otherwise.
 ## Remaining work, in order
 1. Owner: run `scripts/lock_requirements.sh` on a machine with PyPI access, review and commit the locks.
 2. Obtain Playwright's seccomp profile, enable the Chromium sandbox, re-run the isolation checks.
-3. Full CI for DET-04 to DET-14; Pillow 13.1.0 when it is released.
+3. Pin Pillow 13.1.0 when it is released, which should turn `dependency-audit` green.
 4. Owner-only and unauthorised until separately approved: live deployment, third-party auditing,
    live-page case studies, Caddy digest pin, screen-reader pass, the Gazette PDF.

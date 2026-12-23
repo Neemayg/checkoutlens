@@ -58,10 +58,13 @@ jobs:
       - name: pip-audit
         run: |
           python -m pip install pip-audit
+          # Scan every file even when one fails, then fail the job if any did.
+          bad=0
           for f in api/requirements.txt worker/requirements.txt patternlab/requirements.txt requirements-dev.txt; do
             echo "== $f"
-            pip-audit --requirement "$f" --no-deps --disable-pip --strict
+            pip-audit --requirement "$f" --no-deps --disable-pip --strict || bad=1
           done
+          exit "$bad"
 
   image-scan:
     runs-on: ubuntu-latest

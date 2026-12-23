@@ -88,7 +88,7 @@ def test_browser_has_no_secrets_ports_or_volumes() -> None:
     b = _load(*BASE)["services"]["browser"]
     assert not b.get("ports") and not b.get("volumes")
     env = b.get("environment", {})
-    assert set(env) == {"CL_PROXY_SERVER", "CL_BROWSER_TOKEN", "HOME"}
+    assert set(env) == {"CL_PROXY_SERVER", "CL_BROWSER_TOKEN", "HOME", "CL_CHROMIUM_SANDBOX"}
     assert not any(w in k for k in env for w in SECRET_WORDS)
     assert env["CL_PROXY_SERVER"] == "http://proxy:4750"
 
@@ -163,3 +163,17 @@ def test_browser_container_is_locked_down() -> None:
     assert not b.get("privileged")
     assert b.get("pids_limit") and b.get("mem_limit") and b.get("cpus")
     assert not any(str(o).startswith("seccomp=unconfined") for o in b.get("security_opt", []))
+
+
+def test_browser_runs_with_the_chromium_sandbox_and_the_reviewed_profile() -> None:
+    """Review SEC-03. The profile is Playwright's published one plus two stated changes."""
+    import subprocess
+    import sys
+    b = _load(*BASE)["services"]["browser"]
+    assert b["environment"]["CL_CHROMIUM_SANDBOX"] == "1"
+    assert "seccomp=./docker/browser/seccomp_profile.json" in b["security_opt"]
+    assert "no-new-privileges:true" in b["security_opt"] and b["cap_drop"] == ["ALL"]
+    assert not b.get("cap_add") and not b.get("privileged")
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "make_browser_seccomp.py"),
+                        "--check"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr

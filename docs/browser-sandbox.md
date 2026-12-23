@@ -1,35 +1,32 @@
 # Chromium's own sandbox (review finding SEC-03, change B)
 
-**Status: not enabled. Unresolved, with a defined next step.**
+**Status: switched on in the Compose stack; see `docs/independent-review.md` for whether the CI
+check has passed.**
 
-## What is true today
-- Playwright starts Chromium with `--no-sandbox` unless `chromiumSandbox: true` is set.
-  `docker/browser/serve.js` leaves it off by default and logs `"chromium_sandbox":false`
-  at start-up (`CL_CHROMIUM_SANDBOX=1` turns it on).
-- Chromium's sandbox needs unprivileged user namespaces. Docker's default seccomp profile
-  denies them unless the container has `CAP_SYS_ADMIN`, which would be a much larger hole
-  than the one it closes. The documented alternative is a custom seccomp profile.
-- The boundary a compromised renderer meets is therefore the container, not Chromium:
-  - no capabilities (`cap_drop: ALL`), `no-new-privileges`, read-only root, a small `/tmp`,
-  - process, memory and CPU limits,
-  - no database, API or worker secret and no route to them (`runner_net` + internal `ctl_net`),
-  - egress only through the Smokescreen proxy; the guard checks every request and redirect hop.
-  `scripts/stack_isolation.sh` checks all of this against the running stack in CI.
+## How it works
+- `CL_CHROMIUM_SANDBOX=1` makes `docker/browser/serve.js` start Chromium with its sandbox. If the
+  sandbox cannot start, the browser server does not start. There is no unsandboxed fallback.
+- The sandbox needs user namespaces, which Docker's default seccomp profile denies. The `browser`
+  service uses `docker/browser/seccomp_profile.json` instead.
+- That profile is Playwright's published one for our pinned version (tag `v1.64.1`, kept unmodified
+  as `seccomp_playwright_v1.64.1.json`), with two changes made by `scripts/make_browser_seccomp.py`:
+  - `chroot` is allowed. The published rule needs a container capability that ours drops. Chromium
+    calls it inside its own user namespace; the kernel still refuses it to a process without the
+    capability there.
+  - `io_uring_*` is removed, as in Docker's current default profile.
+  A test rebuilds the file and fails on any other difference.
+- The container keeps every other limit: no capabilities, `no-new-privileges`, read-only root,
+  process, memory and CPU limits, internal networks only, and egress only through the proxy.
 
-## What is not done, and why
-Enabling the sandbox needs a seccomp profile that allows user namespaces. Playwright
-publishes one (`utils/docker/seccomp_profile.json` in its repository), but this build
-environment could not download it, and a profile written from memory is not something to
-ship. `scripts/stack_isolation.sh` also records, as information, whether Chromium's sandbox
-starts under Docker's default profile in the CI environment; read that line in the CI log
-before deciding.
+## What the check looks at
+`scripts/stack_isolation.sh` inspects the running processes, not only the setting: no process may
+carry `--no-sandbox`, and the process that renders a page must be in its own process-ID namespace with
+more seccomp filters than the container gave it.
 
-## Next step (owner or a machine with access)
-1. Download Playwright's `seccomp_profile.json` for the pinned version, review it, commit it
-   under `docker/browser/`.
-2. Set `security_opt: [seccomp=./docker/browser/seccomp_profile.json]` and
-   `CL_CHROMIUM_SANDBOX=1` for the `browser` service.
-3. Run the stack checks; confirm the log shows `"chromium_sandbox":true` and that the crash
-   test still passes.
-
-Until then nothing in the documentation may say that Chromium is sandboxed.
+## Trade-off and limits
+- Allowing user namespaces exposes more of the host kernel to code inside the container. It is the
+  price of putting Chromium's sandbox between a hostile page and the container.
+- A host that forbids unprivileged user namespaces cannot run the browser service as configured.
+- The stack was checked on GitHub's Linux runners only, not on Docker Desktop for Mac.
+- PatternLab-only test runs outside the stack (local tests, docker-g3) start Chromium their own way
+  and do not use this profile.

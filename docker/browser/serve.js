@@ -25,7 +25,8 @@ const ARGS = [
 ];
 
 // Chromium's own sandbox needs user namespaces, which Docker's default seccomp profile denies,
-// so it is off unless a profile that allows them is supplied (docs/browser-sandbox.md).
+// so it needs the profile in docker/browser/seccomp_profile.json. The Compose stack supplies both.
+// When it is requested and cannot start, the launch fails; there is no unsandboxed fallback.
 const sandbox = process.env.CL_CHROMIUM_SANDBOX === "1";
 
 (async () => {

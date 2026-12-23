@@ -82,17 +82,19 @@ services:
     environment:
       CL_PROXY_SERVER: http://proxy:4750
       CL_BROWSER_TOKEN: ${CL_BROWSER_TOKEN:?Set CL_BROWSER_TOKEN in .env (32+ characters)}
+      CL_CHROMIUM_SANDBOX: "1"
       HOME: /tmp
     # No ports: nothing is published. No volumes, no database, no API credentials.
     # Isolation is the network (runner_net: proxy and PatternLab; ctl_net: the worker) plus a
     # locked-down container: no capabilities, no privilege gain, read-only root, bounded memory,
-    # processes and CPU. Chromium's own sandbox is OFF (Playwright's default) because Docker's
-    # default seccomp profile forbids the user namespaces it needs; see docs/browser-sandbox.md.
+    # processes and CPU. Chromium's own sandbox is ON: the seccomp profile is Playwright's, which
+    # allows the user namespaces it needs; see docs/browser-sandbox.md. If the host forbids them,
+    # the browser does not start (it never falls back to running unsandboxed).
     read_only: true
     tmpfs: ["/tmp:exec,size=512m"]
     shm_size: 1gb
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    security_opt: ["no-new-privileges:true", "seccomp=./docker/browser/seccomp_profile.json"]
     pids_limit: 512
     mem_limit: 2g
     cpus: 2
