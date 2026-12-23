@@ -91,7 +91,7 @@ are unchanged and were not used for detector tuning.
 - `b5e5fe7`: 7/7 jobs green, including docker-g0, docker-g3 and docker-stack. This covers A, B, C and D.
 - `d6afacb` (adds F, E-partial and SEC-14): 7/7 jobs green (python, dependency-audit, image-scan, secret-scan, docker-g0, docker-g3, docker-stack). This is the final state for this report.
 - `964026f`: failed at image build (a Dockerfile line of ours). Fixed in `bc30d5b`: **7/7 green**. The
-  docker-stack log was read line by line for the REL-06, 07, 10 and SEC-12 checks named above.
+  docker-stack log was checked for the PASS lines of the REL-06, REL-07 and REL-10 stack tests.
 - `72d4b53` (first detector batch): **failed**. Four tests caught that a "ⓘ" icon was paired as a
   decline and that the DET-06 confidence had changed; `dependency-audit` failed on Pillow (below). The
   icon pairing was a regression and is fixed. The DET-06 expectation was updated on purpose, from

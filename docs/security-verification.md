@@ -128,8 +128,9 @@ Owner approved the split on 12 Dec 2026. Resulting topology:
 
 - **A** `worker/tests/test_a_guard_redirects.py`: benign chain; chain to a deny-listed path; encoded and
   name targets; redirect loop stops; 307 POST replay blocked and never reaches the server; POST then 303
-  to GET allowed; sub-resource redirect; WebSocket never connects. Residual risk documented in
-  `guard.py`: the browser follows the first response itself.
+  to GET allowed; sub-resource redirect; WebSocket never connects. Since `51602dc`
+  each response is also checked before the browser follows it. Residual: cross-process frames and
+  workers rely on the first-hop probe and the egress proxy.
 - **B/C** `tests/test_stack_topology.py` and `scripts/stack_isolation.sh` (in CI): read-only root, all
   capabilities dropped, no-new-privileges, not privileged, memory and pid limits, no write to the root
   filesystem, worker image has no `.env`, `.git`, docs, deploy, api, db or tests and its code is read-only.
