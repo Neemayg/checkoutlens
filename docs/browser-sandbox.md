@@ -1,7 +1,6 @@
 # Chromium's own sandbox (review finding SEC-03, change B)
 
-**Status: switched on in the Compose stack; see `docs/independent-review.md` for whether the CI
-check has passed.**
+**Status: on in the Compose stack, verified in CI on `f22881e` (docker-stack job).**
 
 ## How it works
 - `CL_CHROMIUM_SANDBOX=1` makes `docker/browser/serve.js` start Chromium with its sandbox. If the

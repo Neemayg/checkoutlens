@@ -61,3 +61,18 @@ completed security audit). Verified in CI at `b5e5fe7` (7/7 jobs, including the 
 | Open review findings | 22 of 41 (listed in the report) |
 
 The verdict above is unchanged: not live, single operator, and not hash-locked.
+
+## Update 24 Dec 2026: release candidate RC1 is not complete
+
+CI at `f22881e`: 6 of 7 jobs green. This section replaces the rows above where they differ.
+
+| RC1 condition | State |
+|---|---|
+| Review findings resolved | 39 of 41 verified in CI. Left: SEC-06 (below) and DET-15 (needs the Gazette PDF) |
+| Chromium sandbox on | Done, checked on the running processes |
+| Reproducible dependencies verified | **Not done.** Owner step in `docs/reproducible-builds.md` |
+| Full CI green | **No.** `dependency-audit` fails on Pillow 13.0.0 (CVE-2026-137940). No exception was added |
+
+Detector 2.1.0 on the dev scenarios: 0 misses, 0 false alarms, 0 wrong targets. The positive sets are
+small (2 to 21 scenarios per pattern), so the intervals are wide: `eval/results/2026-12-23-dev.md`. The
+held-out batches have not been run with 2.1.0.

@@ -18,8 +18,8 @@ Reviewer reports: `/home/claude/review/{sec,det,rel}.md` in the development work
 
 | State (41 findings: 3 High, 38 Medium or Low, 0 Critical) | Count | Which |
 |---|---|---|
-| Verified in CI | 38 | SEC-01, 02, 04, 05, 07 to 14; DET-01 to 14; REL-01 to 12 |
-| Partly done | 2 | SEC-03 (Chromium sandbox), SEC-06 (hash locks) |
+| Verified in CI | 39 | SEC-01 to 05, 07 to 14; DET-01 to 14; REL-01 to 12 |
+| Partly done | 1 | SEC-06 (hash locks) |
 | Open, blocked | 1 | DET-15 (Gazette PDF) |
 
 None was dropped. DET-04 and DET-12 have parts that remain unresolved, stated in their rows.
@@ -30,7 +30,7 @@ None was dropped. DET-04 and DET-12 have parts that remain unresolved, stated in
 |---|---|---|---|
 | SEC-01 | Guard misses redirect hops and WebSockets | Verified | `6d00292`; `worker/tests/test_a_guard_redirects.py` (10 tests: chains, loops, encoded and name targets, 307 POST replay, sub-resources, WebSocket); dev detector sweep re-run through the new guard (0 failures); CI `b5e5fe7` 7/7. The earlier gap (browser follows a redirect the probe did not see) is closed in `51602dc`: every response is paused and checked before the browser follows it, with real-browser tests, CI `bc30d5b` 7/7. Residual: cross-process frames and workers are covered by the first-hop probe and the egress proxy, not by this check |
 | SEC-02 | Page text can make a report unservable | Verified | `cd52cc0`, CI `c2585bb` |
-| SEC-03 | Browser container hardening / Chromium sandbox | **Partly done** | Read-only root, `cap_drop ALL`, `no-new-privileges`, pid/memory/cpu limits: implemented in `2fb5a5c`, checked by `scripts/stack_isolation.sh` in CI `b5e5fe7`. **The Chromium sandbox is still off** (Playwright launches `--no-sandbox`); enabling it needs Playwright's seccomp profile, which could not be obtained here. See `docs/browser-sandbox.md` |
+| SEC-03 | Browser container hardening / Chromium sandbox | Verified | Container limits `2fb5a5c`. Chromium sandbox `f22881e`: Playwright's published v1.64.1 seccomp profile plus two stated changes; `scripts/stack_isolation.sh` checks the running processes (own namespace, own filter, no `--no-sandbox`) and fails otherwise, CI `f22881e` docker-stack. Limits in `docs/browser-sandbox.md` |
 | SEC-04 | Worker mounts the whole repository | Verified | `2fb5a5c`: worker image carries only runtime assets, no bind mount, read-only root; topology tests plus in-container checks, CI `b5e5fe7` |
 | SEC-05 | Caddyfile never validated; log filter | Verified | `67933f2`; the Caddyfile is validated and its log filter asserted in the Caddy image by `scripts/check_deploy_config.sh`, CI `bc30d5b` 7/7. The image digest pin stays a deployment gate |
 | SEC-06 | Builds not reproducible | **Partly done** | Weekly scan with SBOM, lock script (`5d401fd`). Dependabot removed by owner decision (`3e089c2`). **No hash-locked requirements** (owner step; no unverified hash was committed). `pip-audit` itself is unpinned. `docs/reproducible-builds.md` |
@@ -75,7 +75,7 @@ None was dropped. DET-04 and DET-12 have parts that remain unresolved, stated in
 
 - **A** request guard: hop-by-hop redirect probing, method rules, redirect loop limit, WebSocket
   neutralisation (`websocket_blocked` event, migration 0007). Does not change the egress proxy.
-- **B** browser container: locked down (above). Chromium sandbox **unresolved**.
+- **B** browser container: locked down (above). Chromium sandbox: verified on 24 Dec (`f22881e`).
 - **C** worker mounts: whole-repository mount removed; image copies only required runtime assets.
 - **D** roles: see `docs/database-roles.md`.
 - **E** reproducible builds: partial (above).
@@ -99,8 +99,7 @@ are unchanged and were not used for detector tuning.
 - `fbb37b7` (DET-04 to DET-14): **6 of 7 green**: python (962 tests), image-scan, secret-scan, docker-g0,
   docker-g3, docker-stack. `dependency-audit` is red for Pillow only. "Verified" for these findings
   means every job that exercises them passed; the run as a whole is not green.
-- The Chromium sandbox probe in CI `bc30d5b` reports that Chromium's sandbox does **not** start under
-  Docker's default seccomp profile. The browser is not fully hardened.
+- `f22881e` (SEC-03): **6 of 7 green**; `dependency-audit` red for Pillow only, now after scanning every file.
 
 ## Open vulnerability: Pillow (CVE-2026-137940)
 `pip-audit` fails on `pillow==13.0.0`: an integer overflow in the ImageMath divide and modulo
@@ -111,7 +110,6 @@ pinned, or the owner decides otherwise.
 
 ## Remaining work, in order
 1. Owner: run `scripts/lock_requirements.sh` on a machine with PyPI access, review and commit the locks.
-2. Obtain Playwright's seccomp profile, enable the Chromium sandbox, re-run the isolation checks.
-3. Pin Pillow 13.1.0 when it is released, which should turn `dependency-audit` green.
-4. Owner-only and unauthorised until separately approved: live deployment, third-party auditing,
+2. Pin Pillow 13.1.0 when it is released, which should turn `dependency-audit` green.
+3. Owner-only and unauthorised until separately approved: live deployment, third-party auditing,
    live-page case studies, Caddy digest pin, screen-reader pass, the Gazette PDF.

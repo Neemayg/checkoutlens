@@ -15,6 +15,7 @@ Every variable the code or the Compose files read. **Secret** values must never 
 | `CL_TRUSTED_PROXIES` | API | Comma-separated IPs/CIDRs of reverse proxies whose `X-Forwarded-For` is believed, for sign-in throttling. Empty means the header is never read. A bad entry stops start-up | No | empty | Non-secret |
 | `CL_BROWSER_TOKEN` | browser container (as the control path), Compose (builds the worker's URL) | Credential for the browser control connection; the server refuses to start with fewer than 32 characters | **Yes** in the stack | none | **Secret** |
 | `CL_BROWSER_WS` | worker and its run child | Where to find the browser: `ws://browser:3000/<CL_BROWSER_TOKEN>`. When set, Chromium is not started locally. Scrubbed from stored error text | Set by Compose | unset (local Chromium, used by tests and the G3 gate) | **Secret** (contains the token) |
+| `CL_CHROMIUM_SANDBOX` | browser container | `1` starts Chromium with its own sandbox and fails if it cannot. Set by Compose; do not switch it off for untrusted pages | Set by Compose | off | Non-secret |
 | `CL_BROWSER_PORT` | browser container | Port of the browser server inside its private network (never published) | No | `3000` | Non-secret |
 | `CL_ARTEFACT_ROOT` | API (read-only), worker (write) | Directory holding evidence artefacts | No | `artefacts` (Compose: `/artefacts`) | Non-secret (the contents are private) |
 | `CL_JOURNEYS_DIR` | worker | Directory of journey definitions | No | `journeys` | Non-secret |

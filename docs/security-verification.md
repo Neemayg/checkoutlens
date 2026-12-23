@@ -133,7 +133,7 @@ Owner approved the split on 12 Dec 2026. Resulting topology:
 - **B/C** `tests/test_stack_topology.py` and `scripts/stack_isolation.sh` (in CI): read-only root, all
   capabilities dropped, no-new-privileges, not privileged, memory and pid limits, no write to the root
   filesystem, worker image has no `.env`, `.git`, docs, deploy, api, db or tests and its code is read-only.
-  The Chromium sandbox is **not** enabled (`docs/browser-sandbox.md`).
+  The Chromium sandbox is on and checked on the running processes (`docs/browser-sandbox.md`).
 - **D** `tests/test_db_roles.py` against real PostgreSQL: privilege matrix equals the designed one for
   every table, DDL and role changes refused, the worker's own claim, heartbeat, delete and sweep SQL run
   as `cl_worker`, migrations run down and up as the owner role, pre-existing databases are handed over,
