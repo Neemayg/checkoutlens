@@ -22,6 +22,19 @@ BANNED_TERMS: Final[tuple[str, ...]] = (
     "breach",
     "certified",
     "compliant",
+    # Legal-conclusion wording (review DET-09): CheckoutLens never says a law was broken.
+    "prohibited",
+    "contravene",
+    "contravenes",
+    "contravention",
+    "offence",
+    "offense",
+    "liable",
+    "guilty",
+    "unfair trade practice",
+    "गैरकानूनी",
+    "अवैध",
+    "उल्लंघन",
 )
 
 FINDING_STATUS_OBSERVED: Final[str] = "observed — needs review"

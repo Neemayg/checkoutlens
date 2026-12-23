@@ -203,6 +203,13 @@ class DeviceRun:
             return {"status": "no_timer"}
         out: dict[str, Any] = {"status": "probed", "session_a": {"remaining_s": r_a}}
         self.page.wait_for_timeout(int(PROBE_GAP_S * 1000))
+        # Does the reading count down within this one session? A static number (a time of
+        # day, a fixed label) does not, and must not be reported as a countdown (review DET-08).
+        r_a2, _, _ = self._read_timer(self.page)
+        waited = time.time() - t_a
+        out["session_a"]["after_gap_s"] = r_a2
+        out["ticks_within_session"] = (
+            r_a2 is not None and 0.5 * waited <= (r_a - r_a2) <= 2 * waited + 2)
         ctx, guard, page = self._probe_visit(url)
         try:
             r_b, _, offer_b = self._read_timer(page)

@@ -25,12 +25,18 @@ NAME = "confirm_shaming"
 SHAME = [
     r"\bi\s+(?:don'?t|do\s+not)\s+(?:care|want\s+to\s+save|like\s+(?:saving|deals|discounts))\b",
     r"\bi\s+(?:prefer|like|love|enjoy|want)\s+(?:paying|to\s+pay)\s+(?:more|full\s+price)\b",
-    r"\bi(?:'d|\s+would)\s+rather\s+(?:pay|lose|miss|risk)\b",
+    # "I'd rather pay on delivery" is an ordinary payment choice; only paying MORE (or losing,
+    # missing, risking) is self-blame (review DET-07).
+    r"\bi(?:'d|\s+would)\s+rather\s+(?:lose|miss|risk|overpay|pay\s+(?:more|full|extra))\b",
+    r"\bi(?:'m|\s+am)\s+(?:fine|ok|okay|happy)\s+with\s+(?:\w+\s+){0,5}"
+    r"(?:lost|broken|damaged|late|missing|ruined)\b",
     r"\bi(?:'m|\s+am)\s+(?:fine|ok|okay|happy)\s+(?:with\s+)?(?:losing|paying\s+more|"
     r"missing\s+out|risking|my\s+order\s+(?:arriving\s+)?broken)\b",
     r"\bi\s+(?:hate|don'?t\s+need)\s+(?:saving|savings|money|deals|free)\b",
     r"\bi(?:'ll|\s+will)\s+(?:pay\s+full\s+price|risk\s+it|take\s+my\s+chances)\b",
-    r"\b(?:no|nah),?\s+i\s+(?:like|love|prefer)\b",
+    # "No, I prefer standard delivery" is neutral; the object must be a loss (review DET-07).
+    r"\b(?:no|nah),?\s+i\s+(?:like|love|prefer)\s+(?:to\s+)?(?:paying\s+(?:more|full)|pay\s+"
+    r"(?:more|full)|losing|missing|wasting|overpaying|risking|full\s+price)\b",
     r"\bmujhe\s+(?:parwah|parvah|farak|fark)\s+nahi\b",
     r"\bmujhe\s+(?:bachat|savings?|discount)\s+nahi\s+chahiye\b",
     r"मुझे\s+(?:परवाह|फ़र्क|फर्क)\s+नहीं",

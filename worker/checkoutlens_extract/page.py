@@ -137,11 +137,32 @@ def _offers(controls: list[Control]) -> list[OfferPair]:
     for sec, cs in by_section.items():
         declines = [c for c in cs if DECLINE_RE.search(c.name)]
         accepts = [c for c in cs if c not in declines and ACCEPT_RE.search(c.name)]
+        if not declines and len(cs) == 2 and len(accepts) == 1:
+            # A two-choice offer whose decline has no "no/skip" word ("I'll risk it"): the
+            # control that is not the accept is the decline, by position (review DET-07).
+            declines = [c for c in cs if c not in accepts]
         if declines:
             d = declines[0]
             pairs.append(OfferPair(sec, accepts[0].name if accepts else None, d.name,
                                    "link" if d.role == "link" else "button"))
     return pairs
+
+
+PCT_RE = re.compile(r"(?<![\d.])(\d{1,2}(?:\.\d+)?)\s*%\s*off", re.IGNORECASE)
+# "up to 50% off", "extra 10% off", "additional 5% off with <bank>": not the price's own discount.
+PCT_QUALIFIER_RE = re.compile(r"(up\s*to|upto|extra|additional|flat\s+extra)\s*$", re.IGNORECASE)
+PCT_AFTER_RE = re.compile(
+    r"^\s*(?:on|with|using|via|for)\b.{0,30}\b(bank|card|coupon|upi|wallet|code)", re.IGNORECASE)
+
+
+def _claimed_pct(row: str) -> int | None:
+    """The row's own percentage claim (decimals read whole, rounded); None when the only
+    percentages are qualified offers (review DET-13)."""
+    for m in PCT_RE.finditer(row):
+        if PCT_QUALIFIER_RE.search(row[:m.start()]) or PCT_AFTER_RE.search(row[m.end():]):
+            continue
+        return round(float(m.group(1)))
+    return None
 
 
 def _product(dom: dict[str, Any]) -> dict[str, Any]:
@@ -160,8 +181,7 @@ def _product(dom: dict[str, Any]) -> dict[str, Any]:
     if len(struck) == 1:
         pr = parse_amount(struck[0]["amount_text"])
         out["was_paise"] = pr.amount.paise if pr.amount else None
-        pct = re.search(r"(\d{1,2})\s*%\s*off", str(struck[0].get("row_text", "")), re.I)
-        out["claimed_pct"] = int(pct.group(1)) if pct else None
+        out["claimed_pct"] = _claimed_pct(str(struck[0].get("row_text", "")))
     return out
 
 

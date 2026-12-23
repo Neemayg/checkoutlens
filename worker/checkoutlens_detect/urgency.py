@@ -30,13 +30,30 @@ SESSION_RESET_ONLY = "session_reset_may_be_legitimate_reservation"
 
 def detect(tl: Timeline, device: str, probes: list[dict[str, Any]]) -> Finding | None:
     timers_seen = any(t.remaining_s is not None for sp in tl.pages for t in sp.page.timers)
+    unreadable = any(t.remaining_s is None and t.urgency_wording and not t.ended
+                     for sp in tl.pages for t in sp.page.timers)
     probed = [p for p in probes if p.get("status") == "probed"]
     if not probed:
         if timers_seen:
             return not_evaluated("false_urgency", NAME, device, "no_timer_probe",
                                  limitations=[U4])
+        if unreadable:
+            return not_evaluated(
+                "false_urgency", NAME, device, "timer_text_not_parsed", limitations=[U4],
+                explanation={"why": "The page words an ending time with a number, but it is not "
+                             "in a form this check can read as a countdown, so no behaviour "
+                             "could be tested."})
         return None
     p = probed[0]
+    if p.get("ticks_within_session") is False:
+        # The number did not count down while we watched: not a countdown (for example a time
+        # of day or a fixed label), so a "reset across sessions" would be an artefact.
+        return not_evaluated(
+            "false_urgency", NAME, device, "reading_does_not_count_down", limitations=[U4],
+            signal={"probe": p},
+            explanation={"why": "The number on the page did not count down while it was "
+                         "watched, so it is not behaving as a countdown and no reset across "
+                         "sessions can be inferred from it."})
     shift = p.get("deadline_shift_s")
     u1 = shift is not None and shift >= U1_MIN_SHIFT_S
     clock = p.get("clock", {})

@@ -37,7 +37,11 @@ def detect_device(journey: Journey, device: str, steps: list[dict[str, Any]],
     touched = {s.name for s in journey.steps if s.op in ("check", "uncheck")}
     checks: list[tuple[str, Callable[[], Finding | None]]] = [
         ("drip_pricing", lambda: drip.detect(tl, device)),
-        ("basket_sneaking", lambda: basket.detect(tl, device, [n for n in names if n], touched)),
+        ("basket_sneaking", lambda: basket.detect(
+            tl, device, [n for n in names if n], touched,
+            intended_unresolved=bool(intended) and not all(names),
+            qty_touched=any(s.op == "fill" and getattr(s, "role", "") == "spinbutton"
+                            for s in journey.steps))),
         ("false_urgency", lambda: urgency.detect(tl, device, probes)),
         ("confirm_shaming", lambda: confirm_shaming.detect(tl, device)),
         ("false_discount", lambda: false_discount.detect(tl, device, histories, target_kind)),
