@@ -1,0 +1,35 @@
+name: lock-requirements
+# Generates the hash-locked requirement files on a machine that can reach PyPI (review SEC-06). It
+# cannot write to the repository: the files are printed in the log and committed after review. Fails
+# when the committed files do not match their inputs. The hashes are checked again, by pip, on other
+# machines: every image build and CI test job installs with --require-hashes.
+on:
+  push:
+    paths:
+      - ".github/workflows/lock.yml"
+      - "scripts/lock_requirements.sh"
+      - "**/requirements*.txt"
+      - "docker/requirements/**"
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6 (node24)
+        with:
+          python-version: "3.12"
+      - run: bash scripts/lock_requirements.sh
+      - name: Print the lock files
+        run: |
+          for f in docker/requirements/*.lock; do
+            echo "@@BEGIN $f $(sha256sum "$f" | cut -d' ' -f1)"; cat "$f"; echo "@@END $f"
+          done
+      - name: The committed lock files match their inputs
+        run: |
+          git add -N docker/requirements
+          git diff --stat --exit-code -- docker/requirements

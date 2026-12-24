@@ -65,7 +65,7 @@ Verification on 3 Dec 2026: every `uses:` in `ci.yml` references a 40-character 
 ## Outstanding items
 | Item | Status |
 |---|---|
-| **Official Gazette PDF** (G.S.R. 789(E), 9 Sep 2026) | **Pending source verification.** To be supplied by the project owner; on receipt, record the official source URL, download date and SHA-256 in `docs/regulatory/README.md`. No secondary reproduction is accepted as a substitute |
+| **Official Gazette PDF** (G.S.R. 789(E), 9 Sep 2026) | **Verified 24 Dec 2026** on egazette.gov.in, see `docs/regulatory/README.md`. Original instruction: record the official source URL, download date and SHA-256 in `docs/regulatory/README.md`. No secondary reproduction is accepted as a substitute |
 | Licence | MIT (LICENSE added 3 Dec 2026) |
 | First commit / push / publication | **Not done.** Repository is local with no commits and no remote. Requires explicit owner approval |
 | Third-party targets | **Disabled** (schema constraint). Stay disabled until G3 passes |

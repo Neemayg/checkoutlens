@@ -1,0 +1,2 @@
+# The CI vulnerability audit.
+pip-audit==2.10.1

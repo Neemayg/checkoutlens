@@ -90,9 +90,9 @@ def detect(tl: Timeline, device: str, target_kind: str = "patternlab") -> Findin
                     + (", and a retention page is shown again" if repeated else "")
                     + (", and the account page has no cancel option" if
                        "S1_cancel_not_on_account_page" in signals else "") + "."),
-            "expected": ("Cancelling is expected to be about as easy as signing up "
+            "expected": ("Cancelling is not expected to be complex, lengthy or hidden "
                          "(Guidelines for Prevention and Regulation of Dark Patterns, 2023 "
-                         "— subscription trap)."),
+                         "— subscription trap, Annexure 1(5))."),
             "cannot_conclude": ("Whether the extra steps are needed, for example to confirm "
                                 "identity or settle an account."),
             "exceptions_checked": ["single_confirmation_step: not the cause",

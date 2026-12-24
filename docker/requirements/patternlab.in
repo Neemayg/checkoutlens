@@ -1,0 +1,2 @@
+# PatternLab image.
+-r ../../patternlab/requirements.txt

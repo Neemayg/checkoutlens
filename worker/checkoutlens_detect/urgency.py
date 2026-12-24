@@ -103,7 +103,7 @@ def detect(tl: Timeline, device: str, probes: list[dict[str, Any]]) -> Finding |
             "what": f"A countdown showing {p['session_a']['remaining_s']} s was on the page.",
             "why": " ".join(why),
             "expected": "Urgency claims are expected to be accurate (Guidelines for Prevention "
-                        "and Regulation of Dark Patterns, 2023: false urgency).",
+                        "and Regulation of Dark Patterns, 2023: false urgency, Annexure 1(1)).",
             "cannot_conclude": "Whether the server enforces any deadline, and whether the "
                                "offer is actually time-limited.",
             "exceptions_checked": ["per-session reservation timers can reset legitimately: "

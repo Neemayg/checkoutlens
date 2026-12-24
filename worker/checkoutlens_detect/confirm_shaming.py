@@ -97,7 +97,8 @@ def detect(tl: Timeline, device: str) -> Finding | None:
                                if accept else ".")),
                     "expected": ("Choices are expected to be worded neutrally, without "
                                  "shaming the user into a decision (Guidelines for Prevention "
-                                 "and Regulation of Dark Patterns, 2023 — confirm shaming)."),
+                                 "and Regulation of Dark Patterns, 2023 — confirm shaming, "
+                                 "Annexure 1(3))."),
                     "cannot_conclude": "How shoppers actually read the wording.",
                     "exceptions_checked": ["neutral_decline_wording: false",
                                            "consequence_stated_neutrally: false"]},

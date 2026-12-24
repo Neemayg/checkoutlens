@@ -1,0 +1,2 @@
+# Local checks and the CI test job.
+-r ../../requirements-dev.txt

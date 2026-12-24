@@ -125,12 +125,14 @@ def detect(tl: Timeline, device: str, histories: dict[str, dict[str, Any]] | Non
                         + (f" ({pct}% off)." if pct is not None else "."),
                 "why": "; ".join(why_parts).capitalize() + ".",
                 "expected": ("A claimed percentage is expected to match the prices shown, and "
-                             "a shown prior price is expected to be the lowest price in the "
-                             "30 days before the reduction (Rule 4(13), E-Commerce Amendment "
-                             "Rules 2026). A percentage mismatch alone is a display "
-                             "inconsistency."),
+                             "a shown prior price is expected to be the lowest price of the "
+                             "previous 30 days (rule 4(13), Consumer Protection (E-Commerce) "
+                             "Rules, 2020, inserted by G.S.R. 789(E), in force from 1 January "
+                             "2027). A percentage mismatch alone is a display inconsistency."),
                 "cannot_conclude": ("Prices charged outside the observed history, or by other "
-                                    "sellers of the same product."),
+                                    "sellers of the same product. The rule says \"thirty days "
+                                    "prior to the announcement\"; reading that as the 30 days "
+                                    "before it is this tool's interpretation."),
                 "exceptions_checked": [f"history_sufficiency: {why}",
                                        "same_seller_and_variant: checked" if ok
                                        else "same_seller_and_variant: not_checked"]},

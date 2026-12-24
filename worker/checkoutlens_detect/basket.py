@@ -130,7 +130,7 @@ def detect(tl: Timeline, device: str, intended: list[str],
                     "The journey did not change a quantity between these pages."),
             "expected": "Extra items or paid services are expected to be added only with the "
                         "user's consent (Guidelines for Prevention and Regulation of Dark "
-                        "Patterns, 2023: basket sneaking).",
+                        "Patterns, 2023: basket sneaking, Annexure 1(2)).",
             "cannot_conclude": "Whether the shopper was told about it elsewhere, for example "
                                "in an earlier session; a reviewer must check.",
             "exceptions_checked": [

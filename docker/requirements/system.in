@@ -1,0 +1,8 @@
+# Packages that ship with the base image and are upgraded because old copies had known
+# vulnerabilities. No versions here: the lock file fixes them.
+certifi
+filelock
+msgpack
+setuptools
+urllib3
+virtualenv

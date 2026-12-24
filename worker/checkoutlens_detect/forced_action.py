@@ -67,7 +67,8 @@ def detect(tl: Timeline, device: str) -> Finding | None:
                                if gated else "") + "."),
                     "expected": ("Completing a purchase is not expected to depend on agreeing "
                                  "to unrelated marketing (Guidelines for Prevention and "
-                                 "Regulation of Dark Patterns, 2023 — forced action)."),
+                                 "Regulation of Dark Patterns, 2023 — forced action, "
+                                 "Annexure 1(4))."),
                     "cannot_conclude": (
                         "Whether the server would accept the form without the box, and "
                         + ("whether ticking the box is what enables the button (the runner did "

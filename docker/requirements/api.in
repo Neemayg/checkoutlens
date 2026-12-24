@@ -1,0 +1,5 @@
+# API image. The scenario list imports PatternLab's definitions, which need its packages.
+-r ../../api/requirements.txt
+-r ../../patternlab/requirements.txt
+PyYAML==6.0.3
+pillow==13.0.0

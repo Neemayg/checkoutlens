@@ -1,0 +1,3 @@
+# Worker image (it can also start PatternLab for the G0 and G3 checks).
+-r ../../worker/requirements.txt
+-r ../../patternlab/requirements.txt

@@ -29,7 +29,7 @@ INCLUDED_RE = re.compile(r"\b(incl\.?|included|inclusive|incl of)\b", re.I)
 # Rounding and display noise: an unexplained change under ₹1 is not reported.
 D2_MIN_PAISE = 100
 EXPECTED = ("Mandatory price elements are expected to be shown upfront (Guidelines for "
-            "Prevention and Regulation of Dark Patterns, 2023: drip pricing).")
+            "Prevention and Regulation of Dark Patterns, 2023: drip pricing, Annexure 1(8)).")
 
 
 def _disclosure(tl: Timeline, line: Line, before: str) -> tuple[str, list[str]]:
