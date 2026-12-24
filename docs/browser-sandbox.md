@@ -26,7 +26,8 @@ more seccomp filters than the container gave it.
 - Allowing user namespaces exposes more of the host kernel to code inside the container. It is the
   price of putting Chromium's sandbox between a hostile page and the container.
 - A host that forbids unprivileged user namespaces cannot run the browser service as configured.
-- Checked on GitHub's Linux runners (amd64) only. **Not tested on Docker Desktop for Mac**, which has its own
-  kernel and would use the arm64 image. To test there: `bash scripts/check_browser_sandbox.sh`.
+- Checked on GitHub's Linux runners (amd64) and on the owner's Apple silicon Mac (arm64, Docker 29.5.2 with an
+  Ubuntu 6.8 kernel). Docker Desktop's own kernel is not confirmed. To test a machine:
+  `bash scripts/check_browser_sandbox.sh`.
 - PatternLab-only test runs outside the stack (local tests, docker-g3) start Chromium their own way
   and do not use this profile.

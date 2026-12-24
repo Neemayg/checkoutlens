@@ -31,7 +31,7 @@ Verified findings can still have limits; each row states them.
 |---|---|---|---|
 | SEC-01 | Guard misses redirect hops and WebSockets | Verified | `6d00292`; `worker/tests/test_a_guard_redirects.py` (10 tests: chains, loops, encoded and name targets, 307 POST replay, sub-resources, WebSocket); dev detector sweep re-run through the new guard (0 failures); CI `b5e5fe7` 7/7. The earlier gap (browser follows a redirect the probe did not see) is closed in `51602dc`: every response is paused and checked before the browser follows it, with real-browser tests, CI `bc30d5b` 7/7. Residual: cross-process frames and workers are covered by the first-hop probe and the egress proxy, not by this check |
 | SEC-02 | Page text can make a report unservable | Verified | `cd52cc0`, CI `c2585bb` |
-| SEC-03 | Browser container hardening / Chromium sandbox | Verified on Linux | Container limits `2fb5a5c`. Chromium sandbox `f22881e`: Playwright's published v1.64.1 seccomp profile plus two stated changes; the running processes are inspected, CI `f22881e` docker-stack. **Not tested on Docker Desktop for Mac** (see below) |
+| SEC-03 | Browser container hardening / Chromium sandbox | Verified | Container limits `2fb5a5c`. Chromium sandbox `f22881e`: Playwright's published v1.64.1 seccomp profile plus two stated changes; the running processes are inspected, CI `f22881e` docker-stack. Also passed on the owner's Apple silicon Mac, 24 Dec (see below) |
 | SEC-04 | Worker mounts the whole repository | Verified | `2fb5a5c`: worker image carries only runtime assets, no bind mount, read-only root; topology tests plus in-container checks, CI `b5e5fe7` |
 | SEC-05 | Caddyfile never validated; log filter | Verified | `67933f2`; the Caddyfile is validated and its log filter asserted in the Caddy image by `scripts/check_deploy_config.sh`, CI `bc30d5b` 7/7. The image digest pin stays a deployment gate |
 | SEC-06 | Builds not reproducible | **Partly addressed** | *Python packages (done, `7911a54`, `94b1b0f`):* direct and indirect packages are pinned with PyPI's hashes in `docker/requirements/*.lock`; all four images and the CI jobs install with `--require-hashes`; one Playwright version (1.64.1) everywhere; the audit covers indirect packages. *Earlier:* weekly scan with SBOM. **Still open, for deployment time:** `apt-get upgrade` in the images can change OS packages between builds; the scanned image is not the one that would be deployed; Trivy and Caddy are pinned by tag |
@@ -128,13 +128,16 @@ Quote the closed rows. Our own scenarios show 100% for the same patterns, which 
 says. This is wording from 2018-2019 English-language shops, not accuracy on live websites. The closed half has
 now been counted twice, so further rule changes make it weaker evidence each time.
 
-## Chromium sandbox on Docker Desktop for Mac: not tested
-The owner's Mac (Apple silicon) was reachable on 24 Dec only through a helper Linux VM that has no Docker, and
-terminal windows cannot be typed into from this workspace. Nothing was run, so nothing is claimed. Two things
-could differ there: Docker Desktop runs its own Linux kernel, and the browser image would be arm64, while CI
-is amd64. To test, with Docker Desktop running, from an up-to-date copy of the repository:
-`bash scripts/check_browser_sandbox.sh`. It ends in PASS or FAIL, uses no network or `.env`, and removes its
-container. CI runs the same script on Linux.
+## Chromium sandbox on the owner's Mac: passed
+Run by the owner on 24 Dec 2026 from a fresh clone at `d256f30`; Claude saw the terminal output as a screenshot:
+
+    host: Darwin arm64; docker: 29.5.2 linux/arm64, kernel 6.8.0-117-generic
+    sandboxed zygotes: 2 renderers checked: 1
+    PASS Chromium's sandbox is in force on this machine
+
+So the arm64 image works too. The kernel name is Ubuntu's, which suggests a Linux VM such as Colima and not
+Docker Desktop's own kernel. **Docker Desktop itself is therefore not confirmed.** Only the sandbox check was run on
+the Mac, not the full stack.
 
 ## Open vulnerability: Pillow (CVE-2026-137940)
 - **What:** integer overflow in the ImageMath divide and modulo operators; a crafted image can crash the
@@ -152,8 +155,7 @@ container. CI runs the same script on Linux.
 
 ## Remaining work, in order
 1. Pillow 13.1.0, when released: change the pins, regenerate the locks (no owner step any more), full CI.
-2. Owner: the result line of `bash scripts/check_browser_sandbox.sh` on the Mac.
-3. Owner choice: whether quotes in old findings expire too. They are kept unless the owner says otherwise.
-4. Independent cases for the other five patterns: they need pages, not sentences, made by another person.
-5. At deployment time: images built once and deployed by digest, Trivy and Caddy by digest.
-6. Unauthorised until separately approved: live deployment, third-party auditing, live-page case studies.
+2. Owner choice: whether quotes in old findings expire too. They are kept unless the owner says otherwise.
+3. Independent cases for the other five patterns: they need pages, not sentences, made by another person.
+4. At deployment time: images built once and deployed by digest, Trivy and Caddy by digest.
+5. Unauthorised until separately approved: live deployment, third-party auditing, live-page case studies.

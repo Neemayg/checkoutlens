@@ -74,7 +74,7 @@ This section replaces the rows above where they differ. Evidence: `docs/independ
 | RC1 condition | State |
 |---|---|
 | Review findings resolved | **38 of 41 verified.** Partly addressed: DET-04, DET-12, SEC-06 |
-| Chromium sandbox on | Done on Linux, checked on the running processes. **Not tested on Docker Desktop for Mac** |
+| Chromium sandbox on | Done on Linux, checked on the running processes. Also passed on the owner's Apple silicon Mac |
 | Reproducible dependencies verified | **Done for Python packages**: exact versions with hashes, enforced in every image and CI job. OS packages can still change between builds |
 | Full CI green | **No.** `dependency-audit` fails on Pillow 13.0.0 (CVE-2026-137940); the fix is merged upstream but not released. No exception was added |
 
