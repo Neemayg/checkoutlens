@@ -18,12 +18,11 @@ Reviewer reports: `/home/claude/review/{sec,det,rel}.md` in the development work
 
 | State (41 findings: 3 High, 38 Medium or Low, 0 Critical) | Count | Which |
 |---|---|---|
-| Verified in CI | 37 | SEC-01 to 05, SEC-07 to 14 (13); DET-01 to 03, 05 to 11, 13, 14 (12); REL-01 to 12 (12) |
+| Verified in CI | 38 | SEC-01 to 05, SEC-07 to 14 (13); DET-01 to 03, 05 to 11, 13 to 15 (13); REL-01 to 12 (12) |
 | Partly addressed | 3 | DET-04, DET-12, SEC-06 |
-| Blocked | 1 | DET-15 |
 
 **Correction, 24 Dec:** an earlier version of this report said 39 of 41. It counted DET-04 and DET-12 as
-verified while their rows said parts were open. The two it named as not verified were SEC-06 and DET-15.
+verified while their rows said parts were open.
 Verified findings can still have limits; each row states them.
 
 ## Findings
@@ -35,7 +34,7 @@ Verified findings can still have limits; each row states them.
 | SEC-03 | Browser container hardening / Chromium sandbox | Verified on Linux | Container limits `2fb5a5c`. Chromium sandbox `f22881e`: Playwright's published v1.64.1 seccomp profile plus two stated changes; the running processes are inspected, CI `f22881e` docker-stack. **Not tested on Docker Desktop for Mac** (see below) |
 | SEC-04 | Worker mounts the whole repository | Verified | `2fb5a5c`: worker image carries only runtime assets, no bind mount, read-only root; topology tests plus in-container checks, CI `b5e5fe7` |
 | SEC-05 | Caddyfile never validated; log filter | Verified | `67933f2`; the Caddyfile is validated and its log filter asserted in the Caddy image by `scripts/check_deploy_config.sh`, CI `bc30d5b` 7/7. The image digest pin stays a deployment gate |
-| SEC-06 | Builds not reproducible | **Partly addressed, owner step** | Weekly scan with SBOM, lock script (`5d401fd`); Dependabot removed by owner decision (`3e089c2`). **Hash-locked requirements do not exist yet.** Steps below |
+| SEC-06 | Builds not reproducible | **Partly addressed** | *Python packages (done, `7911a54`, `94b1b0f`):* direct and indirect packages are pinned with PyPI's hashes in `docker/requirements/*.lock`; all four images and the CI jobs install with `--require-hashes`; one Playwright version (1.64.1) everywhere; the audit covers indirect packages. *Earlier:* weekly scan with SBOM. **Still open, for deployment time:** `apt-get upgrade` in the images can change OS packages between builds; the scanned image is not the one that would be deployed; Trivy and Caddy are pinned by tag |
 | SEC-07 | Encoded paths bypass the deny list | Verified | `5373b7d`, CI `c2585bb` |
 | SEC-08 | Browser control token / proxy not enforced by Playwright | Verified | `964026f`: the comments no longer claim a lock the browser server does not provide; the boundary is the network, checked by `scripts/stack_isolation.sh`, CI `bc30d5b` 7/7 |
 | SEC-09 | Device `failure_reason` unscrubbed | Verified | `4e90634` |
@@ -58,7 +57,7 @@ Verified findings can still have limits; each row states them.
 | DET-12 | Textual evidence has no expiry | **Partly addressed** | *Expiry (done, `fbb37b7`):* step records and quoted evidence text are blanked 30 days after the audit. *Names and addresses (`7625033`):* removed from stored text, ARIA files and screenshots: whatever the run typed, labelled values, Indian address shapes, and names in an address block; prices, items and offers are tested to survive. **Still open:** (1) quotes inside findings, now redacted, stay until the audit is deleted (owner decision: expire them too, or keep the report readable); (2) a name standing alone, not typed by the run and not in an address block, is not recognised; (3) text stored before this change is not re-scanned |
 | DET-13 | False-discount percentage parser | Verified | `fbb37b7`. Decimals read whole; "up to", "extra" and bank or coupon offers ignored |
 | DET-14 | Stale documentation | Verified | `fbb37b7`. Backups, scanners, PatternLab profiles, evaluation results, evidence and held-out statements corrected in the README and docs |
-| DET-15 | Unverified regulatory citation text | **Blocked, owner step** | Needs the official Gazette PDF. Steps below |
+| DET-15 | Unverified regulatory citation text | Verified | `056239d`: both official gazettes read page by page on egazette.gov.in and ccpa.doca.gov.in and fingerprinted (`docs/regulatory/README.md`). All rule and Annexure numbers confirmed. Three wordings corrected: the commencement date (1 Jan 2027) is stated, "in the 30 days before" is marked as our reading of rule 4(13), and a comparison the Guidelines do not make was removed. CI `94b1b0f` |
 | REL-01 | Retention, orphan cleanup, audit deletion never run | Verified | `4e90634` |
 | REL-02 | Backup retention can delete good backups | Verified | `9211440` |
 | REL-03 | One-leased-job-per-target claim error kills worker | Verified | `ed3fc25`, new CI DB test |
@@ -80,7 +79,7 @@ Verified findings can still have limits; each row states them.
 - **B** browser container: locked down (above). Chromium sandbox: verified on 24 Dec (`f22881e`).
 - **C** worker mounts: whole-repository mount removed; image copies only required runtime assets.
 - **D** roles: see `docs/database-roles.md`.
-- **E** reproducible builds: partial (above).
+- **E** reproducible builds: Python packages hash-locked; OS packages and deployment by digest open (above).
 - **F** held-out access control: see `docs/security-verification.md`.
 
 No existing G3 protection was weakened: the egress proxy allow-list, request guard, deny lists,
@@ -109,6 +108,11 @@ file sets the switch.
 - `701aa46` (docs only): **6 of 7 green**; `dependency-audit` red for Pillow only.
 - `7625033` (detector 2.2.0, redaction r2), 24 Dec: **6 of 7 green**: python (1,084 tests, none skipped), image-scan,
   secret-scan, docker-g0, docker-g3, docker-stack. `dependency-audit` red; Pillow is its only advisory.
+- `7911a54`: python failed at our own hygiene scan, which read digit runs in package hashes as phone numbers. It
+  now skips exact pip hashes only.
+- `94b1b0f` (hash-locked installs, citations), 24 Dec: **6 of 7 green**: python (1,088 tests), image-scan, secret-scan,
+  docker-g0, docker-g3, docker-stack. `dependency-audit` red; Pillow is its only advisory, now with indirect packages
+  included.
 
 ## Independent wording result (DET-04)
 Found, of the texts the researchers labelled as the pattern. False alarms are over 1,171 other shop texts.
@@ -135,31 +139,21 @@ container. CI runs the same script on Linux.
 ## Open vulnerability: Pillow (CVE-2026-137940)
 - **What:** integer overflow in the ImageMath divide and modulo operators; a crafted image can crash the
   process. Severity: medium.
-- **Dependency path:** direct, `pillow==13.0.0` in `worker/requirements.txt`, and the same pin in
-  `docker/runner.Dockerfile` and `docker/api.Dockerfile`. No package pulls it in indirectly.
+- **Dependency path:** direct, `pillow==13.0.0` in `worker/requirements.txt` and
+  `docker/requirements/api.in`, and from there in the api, worker and dev lock files. No package pulls it in
+  indirectly.
 - **Use:** `worker/checkoutlens_evidence` opens and crops our own screenshots. ImageMath is not used. That
   lowers exposure; it does not make the version safe.
 - **Upstream, checked 24 Dec:** the fix is merged on the main branch (`13.1.0.dev0`). The newest release tag
   is 13.0.0.
 - **Gate:** `dependency-audit` stays on and red. No exception, no suppression.
-- **Resolved when:** 13.1.0 (or a later fixed version) is on PyPI, the three pins are changed, and the full
-  CI passes on that commit.
-
-## Owner-dependent findings
-**SEC-06, hash locks.** Needs: a machine that reaches pypi.org, Python 3.12, an up-to-date copy of the repository.
-1. `bash scripts/lock_requirements.sh`
-2. Read the diff: the pinned versions should match the requirements files.
-3. Commit the lock files, or send them here to be wired into the Dockerfiles with `--require-hashes`.
-
-Better done after Pillow 13.1.0 is out; otherwise it has to be repeated.
-
-**DET-15, citation text.** Needs: the PDF of notification G.S.R. 789(E) from egazette.gov.in.
-1. Download it and attach it to the project chat.
-2. Every quoted or paraphrased rule in the research and in the reports is then compared with it.
+- **Resolved when:** 13.1.0 (or a later fixed version) is on PyPI, the two pins are changed, the lock
+  workflow has produced new lock files, and the full CI passes on that commit.
 
 ## Remaining work, in order
-1. Pillow 13.1.0, when released.
-2. Owner: hash locks, Gazette PDF, the Mac sandbox check, and the choice about quotes in old findings.
-3. Independent cases for the other five patterns: they need pages, not sentences, made by another person.
-4. Unauthorised until separately approved: live deployment, third-party auditing, live-page case studies.
-   Also for later: Caddy digest pin, screen-reader pass.
+1. Pillow 13.1.0, when released: change the pins, regenerate the locks (no owner step any more), full CI.
+2. Owner: the result line of `bash scripts/check_browser_sandbox.sh` on the Mac.
+3. Owner choice: whether quotes in old findings expire too. They are kept unless the owner says otherwise.
+4. Independent cases for the other five patterns: they need pages, not sentences, made by another person.
+5. At deployment time: images built once and deployed by digest, Trivy and Caddy by digest.
+6. Unauthorised until separately approved: live deployment, third-party auditing, live-page case studies.

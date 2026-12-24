@@ -86,7 +86,7 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 | Base images pinned by digest where used (Postgres, Playwright); Caddy pinned by tag only | Compose and Dockerfiles | Auto/Partial. Pin the Caddy digest before deployment |
 | Python dependencies pinned | `requirements*.txt` | Auto |
 | Vulnerability scan of dependencies and images | `pip-audit` on every requirements file and Trivy on every image, on each push and weekly (`scheduled-scan.yml`) | Auto. A new advisory turns CI red until it is fixed; no exceptions are configured |
-| Dependency updates | Made by hand. Dependabot was removed on 20 Dec 2026 and returns only under an agreed policy. Transitive dependencies are not hash-locked (`docs/reproducible-builds.md`) | Open |
+| Dependency updates | Made by hand. Dependabot was removed on 20 Dec 2026 and returns only under an agreed policy. All Python packages, direct and indirect, are locked with hashes (`docs/reproducible-builds.md`) | Open |
 
 ## 10. Held-out data isolation
 | Check | How | Status |

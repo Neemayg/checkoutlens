@@ -1,30 +1,25 @@
-# Reproducible builds and supply-chain integrity (change E)
+# Reproducible builds and supply-chain integrity (change E, review SEC-06)
 
-## In place and verified
-- Base image: `mcr.microsoft.com/playwright/python:v1.64.1-noble@sha256:...` is pinned by digest in all
-  four Dockerfiles. CI builds and scans every image with Trivy (`image-scan`).
-- Direct dependencies are pinned to exact versions in `api/`, `worker/`, `patternlab/requirements.txt`
-  and `requirements-dev.txt`; `pip-audit` checks each file against the advisory database in CI.
-- GitHub Actions are pinned by commit SHA. Trivy is pinned by tag.
-- Dependabot is not configured (removed on 20 Dec 2026 by owner decision, to return under an agreed
-  policy). `.github/workflows/scheduled-scan.yml` stays (weekly rebuild, vulnerability scan and a CycloneDX bill of
-  materials per image; the component counts are printed, the files are not stored yet because a SHA-pinned
-  upload-artifact action could not be verified from the workspace).
+## In place and verified (CI `94b1b0f`)
+- **Python packages:** `docker/requirements/*.in` say what is wanted, `*.lock` hold the exact version and PyPI's
+  hashes for every direct and indirect package. All four images, the CI tests and the CI audit install with
+  `--require-hashes`, so pip refuses a file that does not match. `tests/test_locked_dependencies.py` fails on any
+  install without hashes and on a lock that does not cover its input.
+- Base image pinned by digest in all four Dockerfiles. GitHub Actions pinned by commit.
+- One Playwright version (1.64.1) in the tests and the images.
+- `pip-audit` reads the lock files, so indirect packages are covered. Trivy scans every image. A weekly job
+  rebuilds, scans and lists the components. Dependabot is not configured (owner decision, 20 Dec 2026).
 
-## Not done: hash-locked transitive dependencies (unresolved)
-Hash locking needs the package index. The development workspace has no access to PyPI, so no hash could be
-generated or checked here, and this project does not commit hashes it has not verified. Transitive
-dependencies are therefore still resolved at image build time, and each image still runs
-`apt-get upgrade` and `pip install --upgrade` of a few packages, which are the two remaining sources of
-build-to-build drift. Neither was changed blindly: they were added to clear real Trivy findings.
+## Changing a dependency
+1. Edit the pin (`api/`, `worker/`, `patternlab/requirements.txt`, `requirements-dev.txt` or a `.in` file) and push.
+2. The `lock-requirements` workflow writes new lock files, prints them with a SHA-256 each, and fails because the
+   committed ones are out of date. It has no permission to change the repository.
+3. Copy the files from its log, check the SHA-256, review the diff, commit. The workflow and CI then pass.
+   On a machine with PyPI access, `bash scripts/lock_requirements.sh` does the same.
 
-Owner step (once, on a machine with network access):
-1. `bash scripts/lock_requirements.sh` writes `api/requirements.lock`, `worker/requirements.lock`,
-   `patternlab/requirements.lock` and `requirements-dev.lock`.
-2. Run `pip-audit --requirement <file>.lock --no-deps --disable-pip` on each and the full test suite.
-3. Commit the lock files and switch the Dockerfiles to `pip install --require-hashes -r <file>.lock`.
-4. Re-run CI. Until then nothing in the documentation may describe the build as hash-locked.
-
-Also deferred (deployment gates): Trivy and Caddy by digest, building once and deploying by digest,
-image signing, and the Playwright version alignment (images use 1.64.1; `worker/requirements.txt` and
-`requirements-dev.txt` pin 1.63.0, so the tests and the container run different driver versions).
+## Not reproducible yet
+- `apt-get upgrade` runs at build time, so OS packages can differ between two builds of the same commit. It
+  clears real scanner findings, so it was not removed.
+- The images CI scans are not the images a deployment would run: a deployment has to build once and deploy by
+  digest.
+- Trivy and Caddy are pinned by tag. Images are not signed.

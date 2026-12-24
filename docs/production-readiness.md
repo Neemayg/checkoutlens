@@ -29,7 +29,7 @@ deployment, and only after the deployment-time items below. Not live. Going live
 - Screen-reader use; backups on production-sized data; scheduled or off-site backups.
 - More than one API replica (throttle is per process), more than one operator (single shared token).
 - Metrics scraping and alerting (endpoint and suggested rules exist; nothing wired).
-- The demo video; the official Gazette text and the CCPA orders themselves.
+- The demo video; the CCPA orders themselves. (The official Gazette texts were checked on 24 Dec 2026.)
 
 ## Before going live (owner actions and approval)
 1. Approve a hosting target and a domain; supply real secrets through the secret store, not `.env` in git.
@@ -65,14 +65,17 @@ The verdict above is unchanged: not live, single operator, and not hash-locked.
 ## Update 24 Dec 2026: release candidate RC1 is not complete
 
 This section replaces the rows above where they differ. Evidence: `docs/independent-review.md`.
-- `7625033` (detector 2.2.0, redaction r2), 24 Dec: **6 of 7 green**: python (1,084 tests, none skipped), image-scan,
-  secret-scan, docker-g0, docker-g3, docker-stack. `dependency-audit` red; Pillow is its only advisory.
+- `7911a54`: python failed at our own hygiene scan, which read digit runs in package hashes as phone numbers. It
+  now skips exact pip hashes only.
+- `94b1b0f` (hash-locked installs, citations), 24 Dec: **6 of 7 green**: python (1,088 tests), image-scan, secret-scan,
+  docker-g0, docker-g3, docker-stack. `dependency-audit` red; Pillow is its only advisory, now with indirect packages
+  included.
 
 | RC1 condition | State |
 |---|---|
-| Review findings resolved | **37 of 41 verified.** Partly addressed: DET-04, DET-12, SEC-06. Blocked: DET-15 |
+| Review findings resolved | **38 of 41 verified.** Partly addressed: DET-04, DET-12, SEC-06 |
 | Chromium sandbox on | Done on Linux, checked on the running processes. **Not tested on Docker Desktop for Mac** |
-| Reproducible dependencies verified | **Not done.** Owner step |
+| Reproducible dependencies verified | **Done for Python packages**: exact versions with hashes, enforced in every image and CI job. OS packages can still change between builds |
 | Full CI green | **No.** `dependency-audit` fails on Pillow 13.0.0 (CVE-2026-137940); the fix is merged upstream but not released. No exception was added |
 
 **Detection quality, detector 2.2.0.** Our own development scenarios: 0 misses, 0 false alarms. Independent shop
