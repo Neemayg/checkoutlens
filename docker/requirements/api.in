@@ -2,4 +2,3 @@
 -r ../../api/requirements.txt
 -r ../../patternlab/requirements.txt
 PyYAML==6.0.3
-pillow==13.0.0

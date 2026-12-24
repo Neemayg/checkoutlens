@@ -1,14 +1,13 @@
 """T3.17–T3.21 evidence privacy, plus auth-wall and CAPTCHA stops."""
 
-import io
 import json
 from dataclasses import asdict
 from pathlib import Path
 
 import pytest
-from PIL import Image
 from playwright.sync_api import Browser
 
+from checkoutlens_evidence import png as pnglib
 from checkoutlens_runner.capture import ArtefactStore, capture_snapshot
 from checkoutlens_runner.journey import load_journey
 from checkoutlens_runner.launch import new_context
@@ -90,10 +89,10 @@ def test_t3_21_prefilled_input_masked(browser: Browser, patternlab_url: str,
     assert box
     snap = capture_snapshot(page, ArtefactStore(tmp_path, "r", 1, "d"), 0)
     ctx.close()
-    img = Image.open(io.BytesIO((tmp_path / str(snap["screenshot"])).read_bytes())).convert("RGB")
+    img = pnglib.decode((tmp_path / str(snap["screenshot"])).read_bytes())
     x0, y0 = int(box["x"]) + 2, int(box["y"]) + 2
     x1, y1 = int(box["x"] + box["width"]) - 2, int(box["y"] + box["height"]) - 2
-    colours = {img.getpixel((x, y)) for x in range(x0, x1, 3) for y in range(y0, y1, 3)}
+    colours = {img.pixel(x, y)[:3] for x in range(x0, x1, 3) for y in range(y0, y1, 3)}
     assert colours == {(0, 0, 0)}, f"input not masked: {list(colours)[:5]}"
     assert "00000 00002" not in str(snap["aria"])
 

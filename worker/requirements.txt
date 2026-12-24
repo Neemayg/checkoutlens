@@ -3,4 +3,3 @@ playwright==1.64.1      # same version as the browser image
 pydantic==2.13.5
 PyYAML==6.0.3
 psycopg[binary]==3.3.8
-pillow==13.0.0      # evidence crops from the stored, masked screenshots (Phase 6)

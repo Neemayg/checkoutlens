@@ -59,7 +59,7 @@ ruff check . && mypy && pytest
 
 The whole stack (needs Docker; local only):
 ```bash
-cp .env.example .env     # set POSTGRES_PASSWORD and CL_ADMIN_TOKEN (32+ characters)
+cp .env.example .env     # then set every value in it; the comments say how long each must be
 docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack up -d --build --wait
 docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack \
   exec worker python3 /repo/scripts/seed_patternlab_target.py http://patternlab:3000

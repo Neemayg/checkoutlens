@@ -1,16 +1,15 @@
 """Names and addresses are removed from stored page text; prices, items and offers are not
 (review DET-12). Every person and address here is invented."""
 
-import io
 import json
 import time
 from pathlib import Path
 from typing import Any
 
 import pytest
-from PIL import Image
 from playwright.sync_api import Browser
 
+from checkoutlens_evidence import png as pnglib
 from checkoutlens_extract.page import extract_page
 from checkoutlens_runner import pii
 from checkoutlens_runner.capture import ArtefactStore, capture_snapshot
@@ -131,12 +130,12 @@ def test_stored_snapshot_has_no_name_or_address_but_keeps_the_bill(
     assert pe.total_paise == 24_800
     assert {ln.label for ln in pe.lines} >= {"Handling fee", "Notebook pack (5) × 1"}
     assert any(c.name == "Order protection ₹29" for c in pe.controls)
-    im = Image.open(io.BytesIO((tmp_path / snap["screenshot"]).read_bytes())).convert("L")
+    im = pnglib.decode((tmp_path / snap["screenshot"]).read_bytes())
 
     def dark(b: dict[str, float]) -> float:
-        part = im.crop((int(b["x"]) + 1, int(b["y"]) + 1, int(b["x"] + min(b["width"], 60)),
-                        int(b["y"] + b["height"]) - 1))
-        return sum(part.histogram()[:10]) / (part.width * part.height)
+        px = [im.pixel(x, y)[:3] for x in range(int(b["x"]) + 1, int(b["x"] + min(b["width"], 60)))
+              for y in range(int(b["y"]) + 1, int(b["y"] + b["height"]) - 1)]
+        return sum(max(p) < 10 for p in px) / len(px)
     assert all(dark(boxes[k]) > 0.99 for k in ("who", "addr", "tag")), "address still visible"
     assert all(dark(boxes[k]) < 0.5 for k in ("item", "total")), "bill was blacked out"
 

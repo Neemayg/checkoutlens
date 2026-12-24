@@ -10,31 +10,29 @@ and the report assembler over every DEV scenario on both devices (the shared
 """
 
 import hashlib
-import io
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
 from pl_journeys import DEV_SCENARIOS, journey_for
 
 from checkoutlens_api import report as rpt
 from checkoutlens_core.constants import DISCLAIMER
 from checkoutlens_detect.run import detect_device
 from checkoutlens_evidence import apply_rubric, build, crop_png, locate
+from checkoutlens_evidence import png as pnglib
 from checkoutlens_runner.capture import ArtefactStore
 
 DEVICES = ("desktop_1366", "mobile_390")
 
 
 def _png(w: int, h: int, rect: tuple[int, int, int, int] | None = None) -> bytes:
-    im = Image.new("RGB", (w, h), "white")
+    rows = [bytearray(b"\xff" * w * 3) for _ in range(h)]
     if rect:
         x, y, rw, rh = rect
-        im.paste((200, 0, 0), (x, y, x + rw, y + rh))
-    buf = io.BytesIO()
-    im.save(buf, format="PNG")
-    return buf.getvalue()
+        for row in rows[y:y + rh]:
+            row[x * 3:(x + rw) * 3] = bytes((200, 0, 0)) * rw
+    return pnglib.encode(pnglib.Picture(w, h, 3, tuple(bytes(r) for r in rows)))
 
 
 # ---------------- crop ----------------
@@ -43,17 +41,17 @@ def test_crop_uses_device_pixel_ratio_and_padding() -> None:
     png = _png(800, 600, rect=(200, 100, 100, 20))      # element at CSS (100, 50) with dpr 2
     out = crop_png(png, (100, 50, 50, 10), dpr=2.0)
     assert out is not None
-    with Image.open(io.BytesIO(out)) as im:
-        assert im.size == ((50 + 24) * 2, (10 + 24) * 2)
-        assert im.getpixel((im.width // 2, im.height // 2)) == (200, 0, 0)
+    im = pnglib.decode(out)
+    assert (im.width, im.height) == ((50 + 24) * 2, (10 + 24) * 2)
+    assert im.pixel(im.width // 2, im.height // 2) == (200, 0, 0)
+    assert im.pixel(23, 24) == (255, 255, 255) and im.pixel(24, 24) == (200, 0, 0)
 
 
 def test_crop_is_clipped_to_the_image_and_refuses_empty_areas() -> None:
     png = _png(100, 100)
     out = crop_png(png, (90, 90, 50, 50), dpr=1.0)
     assert out is not None
-    with Image.open(io.BytesIO(out)) as im:
-        assert im.size == (100 - 78, 100 - 78)
+    assert pnglib.size(out) == (100 - 78, 100 - 78)
     assert crop_png(png, (500, 500, 10, 10), dpr=1.0) is None
 
 
@@ -225,8 +223,8 @@ def test_p6_evidence_and_reports_on_dev_scenarios(dev_runs: dict[tuple[str, str]
                 for c in crops:
                     data = (dev_artefact_root / c["uri"]).read_bytes()
                     assert hashlib.sha256(data).hexdigest() == c["sha256"]
-                    with Image.open(io.BytesIO(data)) as im:
-                        assert im.width > 0 and im.height > 0
+                    im = pnglib.decode(data)
+                    assert im.width > 0 and im.height > 0
                 if not crops:
                     assert f["confidence"] != "high", (scen.name, dev, f["pattern"])
                 if f["pattern"] == "false_urgency":

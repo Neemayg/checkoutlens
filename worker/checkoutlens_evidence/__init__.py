@@ -16,15 +16,14 @@ Rubric v1 (applied after the detector's own confidence):
 The rubric only lowers confidence; it never raises it.
 """
 
-import io
 import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from PIL import Image
-
 from checkoutlens_extract.money import parse_amount
+
+from . import png as pnglib
 
 RUBRIC_VERSION = "1.0.0"
 CROP_PAD_CSS = 12          # padding around the element, in CSS pixels
@@ -139,18 +138,16 @@ def locate(finding: dict[str, Any], steps: list[dict[str, Any]]) -> list[Located
 
 def crop_png(png: bytes, box: tuple[int, int, int, int], dpr: float) -> bytes | None:
     """The element's area of a full-page screenshot, padded and clipped to the image."""
-    with Image.open(io.BytesIO(png)) as im:
-        x, y, w, h = box
-        w, h = min(w, MAX_CROP_CSS[0]), min(h, MAX_CROP_CSS[1])
-        left = max(0, round((x - CROP_PAD_CSS) * dpr))
-        top = max(0, round((y - CROP_PAD_CSS) * dpr))
-        right = min(im.width, round((x + w + CROP_PAD_CSS) * dpr))
-        bottom = min(im.height, round((y + h + CROP_PAD_CSS) * dpr))
-        if right - left < 2 or bottom - top < 2:
-            return None
-        buf = io.BytesIO()
-        im.crop((left, top, right, bottom)).save(buf, format="PNG", optimize=True)
-        return buf.getvalue()
+    width, height = pnglib.size(png)
+    x, y, w, h = box
+    w, h = min(w, MAX_CROP_CSS[0]), min(h, MAX_CROP_CSS[1])
+    left = max(0, round((x - CROP_PAD_CSS) * dpr))
+    top = max(0, round((y - CROP_PAD_CSS) * dpr))
+    right = min(width, round((x + w + CROP_PAD_CSS) * dpr))
+    bottom = min(height, round((y + h + CROP_PAD_CSS) * dpr))
+    if right - left < 2 or bottom - top < 2:
+        return None
+    return pnglib.encode(pnglib.decode(png, (left, top, right, bottom)))
 
 
 def apply_rubric(finding: dict[str, Any], has_visual: bool, target_kind: str) -> None:

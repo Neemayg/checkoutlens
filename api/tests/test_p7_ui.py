@@ -12,7 +12,6 @@ audit; hostile text shown as text; no console errors or CSP violations; no
 horizontal overflow on a phone-sized screen.
 """
 
-import io
 import re
 import socket
 import threading
@@ -23,7 +22,6 @@ from typing import Any
 
 import pytest
 import uvicorn
-from PIL import Image
 from playwright.sync_api import Browser, Page
 from starlette.applications import Starlette
 from starlette.requests import Request
@@ -32,6 +30,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from checkoutlens_core.constants import DISCLAIMER
+from checkoutlens_evidence import png as pnglib
 
 STATIC = Path(__file__).resolve().parents[1] / "checkoutlens_api" / "static"
 TOKEN = "ui-test-token-" + "y" * 32
@@ -43,10 +42,7 @@ UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'sel
 
 
 def _png() -> bytes:
-    im = Image.new("RGB", (240, 40), (255, 244, 226))
-    buf = io.BytesIO()
-    im.save(buf, format="PNG")
-    return buf.getvalue()
+    return pnglib.encode(pnglib.blank(240, 40, (255, 244, 226)))
 
 
 PNG = _png()
