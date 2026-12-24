@@ -11,7 +11,12 @@ Every variable the code or the Compose files read. **Secret** values must never 
 | `CL_MIGRATOR_DB_PASSWORD` | migrate service | Password of the `cl_migrator` role (owns the schema; runs migrations). 16+ characters, different from every other password | **Yes** | none | **Secret** |
 | `CL_API_DB_PASSWORD` | API | Password of `cl_api` (the API's database role). 16+ characters | **Yes** | none | **Secret** |
 | `CL_WORKER_DB_PASSWORD` | worker | Password of `cl_worker` (the worker's database role). 16+ characters | **Yes** | none | **Secret** |
-| `CL_ADMIN_TOKEN` | API | Bearer token for every `/v1` route and the dashboard sign-in. The API refuses to start if shorter than 32 characters | **Yes** | none | **Secret** |
+| `CL_ADMIN_TOKEN` | API | The setup key. Bearer token for scripts; on the sign-in page it opens the one local owner account, but only until Google sign-in is configured. The API refuses to start if shorter than 32 characters | **Yes** | none | **Secret** |
+| `CL_GOOGLE_CLIENT_ID` | API | Google OAuth client ID. Setting it turns Google sign-in on and the setup key off for people. See `docs/google-sign-in.md` | No | empty (setup key) | Non-secret |
+| `CL_GOOGLE_CLIENT_SECRET` | API | The client's secret. With a client ID but no secret, the API refuses to start | With a client ID | empty | **Secret** |
+| `CL_ADMIN_EMAILS` | API | Comma-separated Google addresses that may sign in and see the admin page. At least one is needed with a client ID | With a client ID | empty | Personal data |
+| `CL_ALLOWED_EMAILS` | API | Comma-separated Google addresses that may sign in as ordinary users. Everyone else is turned away | No | empty | Personal data |
+| `CL_PUBLIC_URL` | API | The address people open; Google sends them back to it. Must be https unless it is this computer; https also marks the session cookie Secure. The deployment overlay sets it from `CL_EDGE_HOST` | No | `http://127.0.0.1:8080` | Non-secret |
 | `CL_TRUSTED_PROXIES` | API | Comma-separated IPs/CIDRs of reverse proxies whose `X-Forwarded-For` is believed, for sign-in throttling. Empty means the header is never read. A bad entry stops start-up | No | empty | Non-secret |
 | `CL_BROWSER_TOKEN` | browser container (as the control path), Compose (builds the worker's URL) | Credential for the browser control connection; the server refuses to start with fewer than 32 characters | **Yes** in the stack | none | **Secret** |
 | `CL_BROWSER_WS` | worker and its run child | Where to find the browser: `ws://browser:3000/<CL_BROWSER_TOKEN>`. When set, Chromium is not started locally. Scrubbed from stored error text | Set by Compose | unset (local Chromium, used by tests and the G3 gate) | **Secret** (contains the token) |
@@ -40,7 +45,7 @@ Every variable the code or the Compose files read. **Secret** values must never 
 - Real values live in `.env` (local) or the host's secret store (deployment). `.env` is git-ignored; the hygiene check and the secret scan in CI fail on committed credentials.
 - The browser container receives **only** `CL_PROXY_SERVER` and `CL_BROWSER_TOKEN`. The worker's browser-driving child process does **not** receive `DATABASE_URL`, `CL_ADMIN_TOKEN` or the Postgres credentials (`child_env` in `worker/checkoutlens_worker/main.py`).
 - Generate the token with `python3 -c "import secrets; print(secrets.token_urlsafe(36))"` and the database password the same way.
-- Rotating `CL_ADMIN_TOKEN`: change it, restart the API, sign in again. Nothing else stores it.
+- Rotating `CL_ADMIN_TOKEN`: change it and restart the API. Scripts need the new value. It does not end sessions that are already open; they last up to 7 days, or until sign-out.
 
 ## Example (placeholders only)
 ```
@@ -52,5 +57,10 @@ CL_API_DB_PASSWORD=<generate-your-own-16+-chars>
 CL_WORKER_DB_PASSWORD=<generate-your-own-16+-chars>
 CL_ADMIN_TOKEN=<generate-your-own-32+-chars>
 CL_BROWSER_TOKEN=<generate-your-own-32+-chars>
+CL_GOOGLE_CLIENT_ID=<your-client-id>            # optional, with the three below
+CL_GOOGLE_CLIENT_SECRET=<your-client-secret>
+CL_ADMIN_EMAILS=<your-google-address>
+CL_ALLOWED_EMAILS=
+CL_PUBLIC_URL=http://127.0.0.1:8080
 CL_TRUSTED_PROXIES=172.30.10.0/24      # deployment only: the reverse proxy's network
 ```

@@ -8,19 +8,27 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 | Check | How | Status |
 |---|---|---|
 | API refuses to start without a token of 32+ characters | `test_app_refuses_to_start_without_a_strong_token` | Auto |
-| Every `/v1` route needs the token; constant-time compare | `test_every_v1_route_needs_the_token`; `hmac.compare_digest` in `auth` | Auto |
+| Every `/v1` route needs a session or the setup key, except `/v1/me` (says only whether you are signed in) and signing in; constant-time compare | `test_every_v1_route_needs_the_token`; `check_key` | Auto |
 | Auth errors are generic (no hint whether the token or scheme was wrong) | `test_throttle_memory_is_bounded_and_errors_stay_generic` | Auto |
-| Token never appears in logs | `test_requests_are_logged_without_secrets_or_ids` | Auto |
-| Single shared admin token: no per-user accounts, no roles | Design limit. Fine for one operator; **Open** before more than one person uses a deployment | Open |
+| Setup key never appears in logs | `test_requests_are_logged_without_secrets_or_ids` | Auto |
+| Google sign-in: code flow with PKCE, state and nonce; issuer, audience, expiry, nonce and a verified address are checked | `test_google_sign_in_opens_a_session`, `test_a_wrong_answer_from_google_never_signs_in`, `test_the_callback_needs_the_cookie_from_the_same_browser` | Auto, against a stand-in. **Open:** never tried against the real Google |
+| Only listed addresses can sign in; taking one off the list or switching an account off works on the next request | `test_taking_someone_off_the_list_works_at_once` | Auto |
+| The setup key signs a person in only until Google is configured; after that it works for scripts only | `test_the_setup_key_opens_the_local_owner_only_until_google_is_set_up` | Auto |
+| A half-configured sign-in stops start-up; the public address must be https unless it is this computer | `test_half_configured_sign_in_stops_start_up` | Auto |
+| `scripts/demo.sh google` never prints the client secret and leaves `.env` readable by its owner only | `tests/test_google_setup.py` | Auto |
+| Google sign-in in the deployment | Cannot work yet: the API has no internet route (SEC-11). Needs a narrow route to `oauth2.googleapis.com` only | Open |
 
 ## 2. Authorization and API surface
 | Check | How | Status |
 |---|---|---|
 | Routes take IDs, never URLs (no server-side fetch of user input) | `test_routes_take_ids_not_urls`; audit requests with a `url` field get 422 (also in `stack_smoke.sh`) | Auto |
 | Only enabled PatternLab targets and dev scenarios can be audited | `test_only_enabled_patternlab_targets_can_be_audited`, `test_scenario_list_is_dev_only` | Auto |
+| A person reaches only their own bills and demo checks. An admin can also open everyone's demo checks, but someone else's bill answers 404 for an admin too | `test_people_see_only_their_own_checks` | Auto |
+| The admin page needs the admin role and never shows a bill | `test_the_admin_page_shows_people_and_problems_but_never_a_bill` | Auto |
+| The setup key, used by a script, has no bills | `test_a_script_key_has_no_bills` | Auto |
 | Reviews cannot change findings; legal-conclusion wording refused | `test_review_is_recorded_and_shown_without_changing_the_finding`, `test_bad_reviews_are_refused` | Auto |
 | Report served only if it passes the wording and evidence rules | `test_report_with_banned_wording_is_not_served`, `test_observed_finding_without_evidence_is_not_served` | Auto |
-| Database access from the API is read-only except the audit and review writes | `conn.read_only = True` on read routes | Auto (by tests); **Manual** review of the writing routes before deployment |
+| Database access from the API is read-only except the audit, review, account, session and bill writes | `conn.read_only = True` on read routes | Auto (by tests); **Manual** review of the writing routes before deployment |
 
 ## 3. SSRF and egress
 | Check | How | Status |
@@ -49,6 +57,8 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 | Every artefact has an expiry and a SHA-256; tampered or expired evidence refused | `test_every_artefact_has_expiry_and_hash`, `test_tampered_evidence_is_refused`, `test_expired_evidence_is_refused` | Auto |
 | Evidence paths cannot leave the artefact root | `test_evidence_path_outside_the_root_is_refused` | Auto |
 | Logs carry IDs, counts and fixed categories only (API and worker) | `test_requests_are_logged_without_secrets_or_ids`, `test_job_log.py` | Auto |
+| A pasted bill: the text is not stored; names, phone numbers and addresses are removed from the confirmed lines; it can be deleted and expires after 30 days | `test_a_bill_is_read_checked_kept_and_deleted`, `test_personal_details_in_labels_are_not_kept`, `test_expired_bills_and_sessions_disappear`. A name standing alone can be missed (DET-12) | Auto |
+| The worker can delete expired bills and sessions but not read them | `test_the_worker_can_expire_bills_but_never_read_them` | Auto |
 | Repository cannot contain secrets, browser data, cookies or traces | `check_repo_hygiene.py`, `test_hygiene.py`, `secret-scan` CI job | Auto |
 
 ## 6. Rate limiting
@@ -66,11 +76,14 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 ## 7. Session management
 | Check | How | Status |
 |---|---|---|
-| No server-side sessions or cookies; the token lives in the browser tab's `sessionStorage` only | `dashboard` code review; browser tests | Auto (browser tests), Manual (review) |
+| A session is a random cookie: HttpOnly, SameSite=Strict, Secure when the address is https, 7 days. The database keeps only its SHA-256 | `test_google_sign_in_opens_a_session`; `set_session` in `people.py`. The deployment overlay sets an https address (`tests/test_google_setup.py`) | Auto, Manual (review) |
+| A change made with a session must come from our own page (custom header and origin check) | `test_changes_need_our_own_page` | Auto |
+| Signing out ends the session on the server | `test_google_sign_in_opens_a_session`; `stack_smoke.sh` replays the old cookie and is refused | Auto |
+| Expired sessions are refused and deleted | `test_expired_bills_and_sessions_disappear` | Auto |
 | Dashboard CSP: same-origin scripts and styles, no inline code, no `innerHTML` | `test_dashboard_is_served_with_its_own_csp`, hostile-text browser test | Auto |
 | Security headers on every response (CSP, nosniff, frame, referrer) | `SECURITY_HEADERS` and header tests | Auto |
 | Token rotation procedure documented | `docs/environment.md` | Manual |
-| No logout endpoint to invalidate a token | Tokens do not expire; rotate by changing `CL_ADMIN_TOKEN` | Open |
+| The setup key does not expire, and changing it does not end open sessions | Rotate by changing `CL_ADMIN_TOKEN`; end a person's sessions by switching the account off on the admin page | Open |
 
 ## 8. Transport and deployment
 | Check | How | Status |
@@ -105,7 +118,7 @@ Owner approved the split on 12 Dec 2026. Resulting topology:
 1. The browser is on `runner_net` (proxy, PatternLab) and `ctl_net` (the worker). It has no route to the database, the API, the edge or the internet, and no secrets other than its own control token.
 2. The worker is on `app_net` and `ctl_net`. It runs no browser, listens on nothing, has all capabilities dropped, and reads PatternLab price history through the browser, not directly.
 3. The proxy is unchanged: Smokescreen dev profile, PatternLab only. Request guards, allow-lists and payment/cancel deny lists live in the worker's runner code and still apply; the proxy flags (`--disable-quic`, WebRTC policy) are now fixed inside the browser container.
-4. Residual points: `web_net` is not internal (a published port needs that), so the API container has an outbound route though it makes no outbound calls. Docker has no per-container firewall inside a shared network, so the worker being unreachable depends on it listening on nothing, which the CI check asserts.
+4. Residual points: `web_net` is not internal (a published port needs that), so on the local stack the API container has an outbound route. It makes one outbound call, to Google's fixed token address while someone signs in, and none without Google sign-in. Docker has no per-container firewall inside a shared network, so the worker being unreachable depends on it listening on nothing, which the CI check asserts.
 
 ## Held-out PatternLab access control (change F)
 

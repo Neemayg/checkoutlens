@@ -2,7 +2,7 @@
 
 Use PatternLab only. Say at the start that it is a fictional store built for testing, and that no real website is audited.
 
-1. **Start the stack** with `bash scripts/demo.sh`. Open `/ui/` and sign in.
+1. **Start the stack** with `bash scripts/demo.sh`. Open `http://127.0.0.1:8080/`, skip or play the opening, and sign in with the setup key (`bash scripts/demo.sh token`).
 2. **Check a shop.** Keep "A fee that shows up late" selected and press "Check this shop". The page follows the real run: product page, cart, address, final bill, on a computer and then a phone screen.
 3. **The result.** Read the headline aloud. Point at the bill: the late fee is marked, and "First shown" says where it first appeared. Say that the lines were added up and match the total.
 4. **The proof.** Open the last page picture. The fee is marked on the page itself, and the name and address are blacked out.

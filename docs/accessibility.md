@@ -12,9 +12,11 @@ screen-reader pass has not been done**, so this is not a claim of conformance wi
   focus to the control that opened it (this test found a real defect, now fixed).
 - Status changes are announced through an `aria-live` region; animations respect `prefers-reduced-motion`.
 - Layout does not overflow at 390 px (`test_p7_ui.py`).
+- The landing, sign-in, bill, result, accuracy and admin pages pass the same checks in light and dark, at 1280 and
+  390 px, and the opening film can be skipped and is not played for people who ask for less motion (`test_people_ui.py`).
 
 ## Manual, still open
-- Screen-reader pass (NVDA or VoiceOver) through sign-in, start page, a running check, a result, the page picture, the technical record and the review form.
+- Screen-reader pass (NVDA or VoiceOver) through the landing page, sign-in, a pasted bill, a running check, a result, the page picture, the technical record and the review form.
 - Zoom to 200% and 400% on a real device; high-contrast mode; touch target sizes.
 - Plain-language review of finding wording by someone who did not write it.
 
@@ -25,16 +27,17 @@ or VoiceOver + Safari on macOS. Do not use a mouse. Note each step as Pass / Pro
 | # | Task | Expected |
 |---|---|---|
 | 1 | Load the page | Page title read; first Tab stops on "Skip to main content"; Enter moves to main |
-| 2 | Sign in with the admin token | Field announced as "Sign-in token"; a wrong token gives an announced error, not silence |
+| 2 | Sign in with the setup key (`bash scripts/demo.sh token`) | Field announced as "Setup key"; a wrong key gives an announced error, not silence |
 | 3 | Navigate landmarks (header, nav, main) | Each is announced; headings go h1 then h2 without gaps |
-| 4 | Start page and past checks | Each shop and each check's outcome is readable as text, not colour alone |
+| 4 | "Watch it shop" and past checks | Each shop and each check's outcome is readable as text, not colour alone |
 | 5 | Open a result, then "Technical record and review", then a finding | Finding wording is announced with its confidence and the "needs review" disclaimer |
 | 6 | Open the evidence drawer | Focus moves into it; its title is announced; Tab stays reasonable |
 | 7 | Close with Escape | Focus returns to the control that opened it |
 | 8 | Submit a review | Form fields have names; the result is announced via the live region |
 | 9 | Check a shop | Progress and completion are announced without moving focus |
 | 10 | "How accurate is it?" page | Tables have headers; numbers read with their labels |
-| 11 | Zoom to 200% and 400% | No lost content or horizontal scroll at 400% |
+| 11 | Paste a bill, fix a line, check it, then delete it | Each field has a name; the headline and the marked charge are read out; deleting is announced |
+| 12 | Zoom to 200% and 400% | No lost content or horizontal scroll at 400% |
 
 Record the screen reader, browser and versions with the results. Any Problem becomes an item in
 `claude/status-log.md`.

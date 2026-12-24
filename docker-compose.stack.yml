@@ -57,6 +57,13 @@ services:
       DATABASE_URL: postgresql://cl_api:${CL_API_DB_PASSWORD:?Set CL_API_DB_PASSWORD in .env}@db:5432/${POSTGRES_DB:-checkoutlens}
       CL_ADMIN_TOKEN: ${CL_ADMIN_TOKEN:?Set CL_ADMIN_TOKEN in .env (32+ characters)}
       CL_ARTEFACT_ROOT: /artefacts
+      # Google sign-in, all optional: without a client ID the setup key above signs in the one
+      # local owner. Set by `bash scripts/demo.sh google`; see docs/google-sign-in.md.
+      CL_PUBLIC_URL: ${CL_PUBLIC_URL:-http://127.0.0.1:8080}
+      CL_GOOGLE_CLIENT_ID: ${CL_GOOGLE_CLIENT_ID:-}
+      CL_GOOGLE_CLIENT_SECRET: ${CL_GOOGLE_CLIENT_SECRET:-}
+      CL_ADMIN_EMAILS: ${CL_ADMIN_EMAILS:-}
+      CL_ALLOWED_EMAILS: ${CL_ALLOWED_EMAILS:-}
     volumes:
       - artefacts:/artefacts:ro
     ports:

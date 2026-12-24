@@ -6,8 +6,8 @@ scratch databases during a restore, and by an operator. The application never co
 | Role | Used by | Can do | Cannot do |
 |---|---|---|---|
 | `cl_migrator` | the migrate service, the operator (targets, eval) | Owns the database and every table; runs migrations and `db/roles/grants.sql` | Be a superuser, create roles or databases |
-| `cl_api` | API | Read all result tables; insert `audit_runs`, `jobs`, `reviews` | Update or delete anything; write `targets`; read `cl_migrations_applied`; any DDL |
-| `cl_worker` | worker | Claim and update `jobs`; read targets; insert and delete the per-run result tables; update `audit_runs` | Write `targets` or `reviews`; read `cl_migrations_applied`; any DDL |
+| `cl_api` | API | Read all result tables; insert `audit_runs`, `jobs`, `reviews`. Accounts and bills: read and insert `users`, `sessions`, `bill_checks`; delete `sessions` and `bill_checks`; update a person's profile columns and a bill's verdict columns | Update or delete any audit data; delete a person; change a saved bill's lines or total; write `targets`; read `cl_migrations_applied`; any DDL |
+| `cl_worker` | worker | Claim and update `jobs`; read targets; insert and delete the per-run result tables; update `audit_runs`; delete expired `sessions` and `bill_checks`, of which it can read only `expires_at` | Read a bill, a session or anything in `users`; write `targets` or `reviews`; read `cl_migrations_applied`; any DDL |
 | `cl_backup` | `scripts/backup.sh` | `pg_read_all_data` only; no password, local socket in the database container only | Write anything |
 
 Files: `db/roles/bootstrap.sql` (superuser, idempotent), `db/roles/grants.sql` (as `cl_migrator`, after

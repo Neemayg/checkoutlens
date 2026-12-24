@@ -1,9 +1,10 @@
 # Rules for checking a real order
 
-**Status: proposed on 24 Dec 2026. Nothing here is built. The owner must approve it first.**
-It would replace hard rule 8 in `docs/scope-and-ethics.md` (assisted mode is deferred). Rules 1 to 7 stay.
+**Status: approved by the owner on 24 Dec 2026, the typed-in bill form first.** The form is built: you paste or type a bill
+on the "Check a bill" page. The Chrome button described below is **not built**. Hard rules 1 to 7 in
+`docs/scope-and-ethics.md` stay.
 
-## What it would be
+## What the Chrome button would be
 A small Chrome extension for the owner's own use. You shop as usual, in your own browser. On the product page, the
 cart and the final bill you press one button, "Check this page". CheckoutLens compares the three and shows the same
 result page the demo shops have.
@@ -52,8 +53,8 @@ Automated tests on the demo shop: the extension sends nothing except to `127.0.0
 it refuses a payment page; it changes nothing on the page; and a check made by hand finds the same things as the
 automatic one.
 
-## Decisions for the owner
-1. Approve these rules, or change them.
-2. Extension first, or the typed-in bill form first? **Suggestion: the form first.** It is smaller, works with every
-   shop including phone apps, and raises no question about shops' terms. The extension then adds the other checks.
-3. Which shop to read the terms of first.
+## Decisions
+1. These rules: approved, 24 Dec 2026.
+2. Form or extension first: the form. It is smaller, works with every shop including phone apps, and raises no question
+   about shops' terms. The extension then adds the other checks.
+3. **Still open, for the owner:** which shop to read the terms of first, before the extension is used anywhere.

@@ -43,6 +43,9 @@ services:
   api:
     environment:
       CL_TRUSTED_PROXIES: 172.30.10.2/32
+      # https here is what marks the session cookie Secure. Google sign-in itself cannot work in
+      # this overlay yet: the API has no route to Google (SEC-11). See docs/google-sign-in.md.
+      CL_PUBLIC_URL: https://${CL_EDGE_HOST:?Set CL_EDGE_HOST to the public hostname}
     ports: !reset []              # the loopback publish needs web_net, which has an internet route
     networks: !override [app_net, edge_net]
     restart: unless-stopped
