@@ -145,5 +145,12 @@ jobs:
         run: bash scripts/check_deploy_config.sh
       - name: Full local stack, one audit end to end (API, worker, proxy, PatternLab, Postgres)
         run: bash scripts/stack_smoke.sh
+      - name: The local demo command, started twice, then stopped
+        run: |
+          bash scripts/demo.sh && bash scripts/demo.sh
+          test "$(stat -c %a .env)" = 600 && git check-ignore -q .env
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(bash scripts/demo.sh token)" http://127.0.0.1:8080/v1/audits)
+          test "$code" = 200
+          bash scripts/demo.sh stop
       - name: Stand-alone Chromium sandbox check (the one people run on their own machine)
         run: bash scripts/check_browser_sandbox.sh

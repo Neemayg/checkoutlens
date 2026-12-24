@@ -2,7 +2,7 @@
 
 Use PatternLab only. Say at the start that it is a fictional store built for testing, and that no real website is audited.
 
-1. **Start the stack** (`docker compose ... up`, see the README) and run `python3 scripts/seed_demo.py`. Open `/ui/` and sign in.
+1. **Start the stack** with `bash scripts/demo.sh`. Open `/ui/` and sign in.
 2. **Audit list.** Show the finished audits. Point out that each row says how many findings were *observed* and how many guard events occurred.
 3. **A drip-pricing report.** Open it. Show the stage track for desktop and mobile, with the marker where the run stopped (the order summary: nothing is ever submitted). Show the finding's wording: "pattern observed — needs review".
 4. **Evidence drawer.** Open a finding's evidence: the crop, the page it came from, its SHA-256. Say what the finding does *not* claim: it is not a legal conclusion.

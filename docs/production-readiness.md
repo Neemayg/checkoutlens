@@ -73,10 +73,10 @@ This section replaces the rows above where they differ. Evidence: `docs/independ
 
 | RC1 condition | State |
 |---|---|
-| Review findings resolved | **38 of 41 verified.** Partly addressed: DET-04, DET-12, SEC-06 |
+| Review findings resolved | **38 of 41 verified.** Partly addressed: DET-04, DET-12, SEC-06. RC1 needs the owner to accept these as known limits, or to have them finished |
 | Chromium sandbox on | Done on Linux, checked on the running processes. Also passed on the owner's Apple silicon Mac |
 | Reproducible dependencies verified | **Done for Python packages**: exact versions with hashes, enforced in every image and CI job. OS packages can still change between builds |
-| Full CI green | **No.** `dependency-audit` fails on Pillow 13.0.0 (CVE-2026-137940); the fix is merged upstream but not released. No exception was added |
+| Full CI green | Pillow, the one failing dependency, was removed in `c653aed`; `dependency-audit` passes on that commit. See the Actions page for the current commit |
 
 **Detection quality, detector 2.2.0.** Our own development scenarios: 0 misses, 0 false alarms. Independent shop
 wording that nobody here had read: 50 of 67 shaming texts (0.63-0.84) and 51 of 70 countdowns (0.61-0.82),

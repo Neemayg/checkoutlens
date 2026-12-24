@@ -139,23 +139,19 @@ So the arm64 image works too. The kernel name is Ubuntu's, which suggests a Linu
 Docker Desktop's own kernel. **Docker Desktop itself is therefore not confirmed.** Only the sandbox check was run on
 the Mac, not the full stack.
 
-## Open vulnerability: Pillow (CVE-2026-137940)
-- **What:** integer overflow in the ImageMath divide and modulo operators; a crafted image can crash the
-  process. Severity: medium.
-- **Dependency path:** direct, `pillow==13.0.0` in `worker/requirements.txt` and
-  `docker/requirements/api.in`, and from there in the api, worker and dev lock files. No package pulls it in
-  indirectly.
-- **Use:** `worker/checkoutlens_evidence` opens and crops our own screenshots. ImageMath is not used. That
-  lowers exposure; it does not make the version safe.
-- **Upstream, checked 24 Dec:** the fix is merged on the main branch (`13.1.0.dev0`). The newest release tag
-  is 13.0.0.
-- **Gate:** `dependency-audit` stays on and red. No exception, no suppression.
-- **Resolved when:** 13.1.0 (or a later fixed version) is on PyPI, the two pins are changed, the lock
-  workflow has produced new lock files, and the full CI passes on that commit.
+## Closed vulnerability: Pillow (CVE-2026-137940)
+- **What it was:** a medium-severity integer overflow in Pillow 13.0.0. The fix was merged upstream but not
+  released, so `dependency-audit` stayed red. No exception was ever added.
+- **What changed (`c653aed`, 24 Dec, owner's decision):** Pillow was removed. It did one job, cutting evidence crops
+  out of our own screenshots. `worker/checkoutlens_evidence/png.py` does that with the standard library and
+  refuses anything but the plain PNGs our browser writes.
+- **Checked:** 700 random crops compared with Pillow 13.0.0 before removal: 335 with identical pixels, 365 where both
+  correctly gave no crop. Chromium is the outside judge in `worker/tests/test_png_crop.py`; damaged, unusual and
+  oversized files are refused. The development sweep still attaches its crops.
+- **Trade-off:** we now maintain about 200 lines of image code ourselves. Crop files are somewhat larger.
 
 ## Remaining work, in order
-1. Pillow 13.1.0, when released: change the pins, regenerate the locks (no owner step any more), full CI.
-2. Owner choice: whether quotes in old findings expire too. They are kept unless the owner says otherwise.
-3. Independent cases for the other five patterns: they need pages, not sentences, made by another person.
-4. At deployment time: images built once and deployed by digest, Trivy and Caddy by digest.
-5. Unauthorised until separately approved: live deployment, third-party auditing, live-page case studies.
+1. Owner choice: whether quotes in old findings expire too. They are kept unless the owner says otherwise.
+2. Independent cases for the other five patterns: they need pages, not sentences, made by another person.
+3. At deployment time: images built once and deployed by digest, Trivy and Caddy by digest.
+4. Unauthorised until separately approved: live deployment, third-party auditing, live-page case studies.

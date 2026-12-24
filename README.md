@@ -57,17 +57,14 @@ python scripts/check_repo_hygiene.py && python scripts/check_heldout_isolation.p
 ruff check . && mypy && pytest
 ```
 
-The whole stack (needs Docker; local only):
+The whole stack with the demo store (needs Docker with Compose; local only):
 ```bash
-cp .env.example .env     # then set every value in it; the comments say how long each must be
-docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack up -d --build --wait
-docker compose -f docker-compose.yml -f docker-compose.stack.yml --profile stack \
-  exec worker python3 /repo/scripts/seed_patternlab_target.py http://patternlab:3000
-# open http://127.0.0.1:8080/ui/ and sign in with CL_ADMIN_TOKEN
+bash scripts/demo.sh          # start, run six example audits, print the address
+bash scripts/demo.sh token    # the sign-in token
+bash scripts/demo.sh stop     # stop; audits are kept
 ```
-`bash scripts/stack_smoke.sh` does the same with throwaway secrets and runs one audit end to end.
-
-Seeded demo data: `python scripts/seed_demo.py` runs a few PatternLab audits so the dashboard has something to show (see the script header).
+The first start writes `.env` with random passwords (git ignores it). CI runs the same command.
+`bash scripts/stack_smoke.sh` is the full test: throwaway secrets, isolation, crash and backup checks.
 
 ## Accuracy: what is and is not known
 
