@@ -2,6 +2,7 @@
 # CheckoutLens on your own machine, with the PatternLab demo store. Needs Docker with Compose.
 #   bash scripts/demo.sh         start, run six example audits, print the address
 #   bash scripts/demo.sh token   print the sign-in token
+#   bash scripts/demo.sh check   show Docker's memory, each container's state and recent errors
 #   bash scripts/demo.sh stop    stop it; audits are kept for next time
 # The first start writes .env with random passwords. It stays on this machine: git ignores it.
 set -euo pipefail
@@ -15,12 +16,25 @@ case "${1:-start}" in
   token) [ -f .env ] || { echo "No .env yet: run  bash scripts/demo.sh  first."; exit 1; }
          value CL_ADMIN_TOKEN; exit 0 ;;
   stop)  $C down --remove-orphans; exit 0 ;;
+  check) docker info --format 'Docker has {{.NCPU}} CPUs and {{.MemTotal}} bytes of memory'
+         $C ps -a --format 'table {{.Service}}\t{{.Status}}'
+         docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}'
+         for s in api worker browser db; do
+           id="$($C ps -aq "$s")"; [ -n "$id" ] || continue
+           docker inspect -f "$s: restarts={{.RestartCount}} out-of-memory={{.State.OOMKilled}}" "$id"
+         done
+         $C logs --no-log-prefix --tail 8 api worker browser; exit 0 ;;
   start) ;;
-  *)     echo "usage: bash scripts/demo.sh [start|token|stop]"; exit 2 ;;
+  *)     echo "usage: bash scripts/demo.sh [start|token|check|stop]"; exit 2 ;;
 esac
 
 docker info >/dev/null 2>&1 || { echo "Docker is not running. Start it, then try again."; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose is missing."; exit 1; }
+memory="$(docker info --format '{{.MemTotal}}')"
+if [ "$memory" -lt 3500000000 ]; then
+  echo "WARNING Docker has only $((memory / 1000000)) MB of memory; the browser alone may use 2000 MB."
+  echo "        Give it 6 GB if it stalls. With Colima:  colima stop && colima start --memory 6 --cpu 4"
+fi
 if [ ! -f .env ]; then
   (umask 077
    { echo "POSTGRES_USER=checkoutlens"; echo "POSTGRES_DB=checkoutlens"

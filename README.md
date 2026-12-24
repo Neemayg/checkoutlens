@@ -57,10 +57,11 @@ python scripts/check_repo_hygiene.py && python scripts/check_heldout_isolation.p
 ruff check . && mypy && pytest
 ```
 
-The whole stack with the demo store (needs Docker with Compose; local only):
+The whole stack with the demo store (needs Docker with Compose and about 6 GB of memory for Docker; local only):
 ```bash
 bash scripts/demo.sh          # start, run six example audits, print the address
 bash scripts/demo.sh token    # the sign-in token
+bash scripts/demo.sh check    # if it stalls: memory, container states, recent errors
 bash scripts/demo.sh stop     # stop; audits are kept
 ```
 The first start writes `.env` with random passwords (git ignores it). CI runs the same command.

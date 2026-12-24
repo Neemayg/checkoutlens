@@ -14,6 +14,8 @@ import time
 import urllib.error
 import urllib.request
 
+TIMEOUT_S, TRIES, PAUSE_S = 20.0, 10, 5.0
+
 # One audit per kind of case: each pattern switched on, plus a clean store.
 WANT = [("drip_pricing", "on"), ("basket_sneaking", "on"), ("false_urgency", "on"),
         ("confirm_shaming", "on"), ("subscription_trap", "on"), (None, None)]
@@ -29,12 +31,19 @@ def call(base: str, token: str, method: str, path: str, body: dict[str, object] 
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(  # noqa: S310 (scheme checked above)
         base + path, data=data, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:  # noqa: S310
-            out: dict[str, object] = json.load(r)
-            return out
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f"{method} {path} -> HTTP {e.code}: {e.read()[:200]!r}") from None
+    # A small Docker machine can stall for a while when the browser starts. Asking again is safe:
+    # reads change nothing, and queueing an audit carries an idempotency key.
+    for attempt in range(1, TRIES + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:  # noqa: S310
+                out: dict[str, object] = json.load(r)
+                return out
+        except urllib.error.HTTPError as e:
+            raise SystemExit(f"{method} {path} -> HTTP {e.code}: {e.read()[:200]!r}") from None
+        except OSError as e:            # timeouts, refused and dropped connections
+            print(f"no answer from the API ({e}); try {attempt} of {TRIES}", flush=True)
+            time.sleep(PAUSE_S)
+    raise SystemExit("The API stopped answering. Run:  bash scripts/demo.sh check")
 
 
 def pick(scenarios: list[dict[str, object]], pattern: str | None) -> dict[str, object] | None:
@@ -73,7 +82,7 @@ def main(argv: list[str]) -> int:
         ids.append((str(out["audit_id"]), str(s["name"])))
         print(f"queued {s['name']}")
     pending = dict(ids)
-    deadline = time.time() + 600
+    deadline = time.time() + 1800
     while pending and time.time() < deadline:
         for aid in list(pending):
             st = call(base, token, "GET", f"/v1/audits/{aid}").get("status")
