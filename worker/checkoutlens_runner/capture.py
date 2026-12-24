@@ -20,7 +20,15 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Page, Response
 
-from .redact import REDACTION_VERSION, redact_aria, redact_body, redact_strings, redact_url
+from . import pii
+from .redact import (
+    REDACTION_VERSION,
+    redact_aria,
+    redact_body,
+    redact_strings,
+    redact_text,
+    redact_url,
+)
 
 DEFAULT_RETENTION_S = 30 * 24 * 3600
 EXTRACT_JS = (Path(__file__).parent / "extract.js").read_text(encoding="utf-8")
@@ -102,17 +110,24 @@ class ArtefactStore:
 SETTLE_MS = 5_000
 
 
-def capture_snapshot(page: Page, store: ArtefactStore | None, idx: int) -> dict[str, Any]:
+def capture_snapshot(page: Page, store: ArtefactStore | None, idx: int,
+                     typed: list[str] | None = None) -> dict[str, Any]:
+    """`typed`: personal values this run entered, removed wherever the page repeats them."""
+    known = pii.known_patterns(typed or [])
     # Let client-side rendering (for example a bill fetched as JSON) finish first.
     try:
         page.wait_for_load_state("networkidle", timeout=SETTLE_MS)
     except Exception:  # noqa: S110 - a page that keeps polling is captured as it is
         pass
-    aria = redact_aria(page.locator("body").aria_snapshot())
-    snap: dict[str, Any] = {"title": page.title(), "aria": aria,
-                            "dom": redact_strings(page.evaluate(EXTRACT_JS))}
+    aria = redact_aria(page.locator("body").aria_snapshot(), known)
+    snap: dict[str, Any] = {"title": redact_text(page.title(), known), "aria": aria,
+                            "dom": redact_strings(page.evaluate(EXTRACT_JS), known)}
     if store is not None:
-        png = page.screenshot(full_page=True, mask=[page.locator(MASK_SELECTOR)],
+        # The smallest elements that show a name or an address are blacked out like form fields.
+        mask = [page.locator(MASK_SELECTOR), page.locator("address"),
+                page.get_by_text(re.compile(pii.ADDRESS)),
+                *(page.get_by_text(v) for v in typed or [] if len(v) >= 3)]
+        png = page.screenshot(full_page=True, mask=mask,
                               mask_color="#000000", animations="disabled")
         snap["screenshot"] = store.write("screenshot", f"step{idx:02d}.png", png).path
         snap["aria_artefact"] = store.write("aria", f"step{idx:02d}.aria.txt",

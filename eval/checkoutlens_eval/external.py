@@ -103,22 +103,23 @@ def countdown_hits(browser: Browser, texts: list[str]) -> set[str]:
     return hits
 
 
-def run(data: Path = DATA, browser: Browser | None = None) -> tuple[dict[str, Any], list[str]]:
+def run(data: Path = DATA, browser: Browser | None = None,
+        halves: tuple[str, ...] = HALVES) -> tuple[dict[str, Any], list[str]]:
     """(summary, readable misses and false alarms of the open half)."""
     if browser is None:
         with sync_playwright() as p:
             b = launch_browser(p, proxy_server=None)
             try:
-                return run(data, b)
+                return run(data, b, halves)
             finally:
                 b.close()
-    sets = load(data)
+    sets = {k: [t for t in v if half(t) in halves] for k, v in load(data).items()}
     out: dict[str, Any] = {}
     notes: list[str] = []
     for name, find in (("confirm_shaming", shaming_hits), ("countdown", countdown_hits)):
         pos, neg = find(browser, sets[name]), find(browser, sets["other"])
         out[name] = {}
-        for h in HALVES:
+        for h in halves:
             ps, ns = ([t for t in sets[k] if half(t) == h] for k in (name, "other"))
             found, alarms = sum(t in pos for t in ps), sum(t in neg for t in ns)
             out[name][h] = {
@@ -154,8 +155,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--data", type=Path, default=DATA)
     ap.add_argument("--out", type=Path)
     ap.add_argument("--show-open", action="store_true", help="print the open half's errors")
+    ap.add_argument("--open-only", action="store_true",
+                    help="use while changing rules: the closed half is not even counted")
     a = ap.parse_args(argv)
-    s, notes = run(a.data)
+    s, notes = run(a.data, halves=("open",) if a.open_only else HALVES)
     print(to_markdown(s))
     if a.show_open:
         print("\n".join(notes))

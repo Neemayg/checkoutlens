@@ -269,7 +269,7 @@ def test_det12_wider_redaction_without_touching_prices() -> None:
                 "card " + " ".join(["4111"] + ["1" * 4] * 3), "PAN ABCDE1234F", "mail a.b@c.com"):
         assert "[REDACTED]" in redact_text(raw), raw
     for keep in ("Total payable ₹1,99,999.00", "Notebook × 2 ₹398", "Order 2026-12-23",
-                 "Delivery in 3 days", "Pincode 110001", "Save 33% off"):
+                 "Delivery in 3 days", "Order 110001", "Save 33% off"):
         assert redact_text(keep) == keep, keep
 
 

@@ -1,0 +1,139 @@
+{
+ "kind": "external_wording",
+ "detector_version": "2.2.0",
+ "created_at": "2026-12-23T18:44:53+00:00",
+ "sources_sha256": {
+  "dark-patterns.csv": "fb2877af3b7bef359abcfb415f3a477df02481300d84f5eb9762b3ca2523bc9b",
+  "dataset.tsv": "bd7bc7d93f5bf08591b10886d7aa3a7ba8ac266f5ce8206c00cd4daf7868508a"
+ },
+ "results": {
+  "confirm_shaming": {
+   "open": {
+    "positive": 62,
+    "found": 53,
+    "recall_ci95": [
+     0.75,
+     0.92
+    ],
+    "negative": 609,
+    "false_alarms": 0,
+    "fp_rate_ci95": [
+     0.0,
+     0.01
+    ],
+    "missed_ids": [
+     "0475760c9745",
+     "1c574f06ca45",
+     "58bbffac5c8c",
+     "6c17cb585875",
+     "96311518ee71",
+     "981c9ec5f3c4",
+     "9cfcc9d1b25b",
+     "b65f5379d6be",
+     "f2fd07802ed4"
+    ],
+    "false_alarm_ids": []
+   },
+   "closed": {
+    "positive": 67,
+    "found": 50,
+    "recall_ci95": [
+     0.63,
+     0.84
+    ],
+    "negative": 562,
+    "false_alarms": 0,
+    "fp_rate_ci95": [
+     0.0,
+     0.01
+    ],
+    "missed_ids": [
+     "03f6be571c7b",
+     "0f50555a1f09",
+     "31d7f2f2aa41",
+     "35a9d115fd1a",
+     "39b217c107a3",
+     "43d10b8a4603",
+     "614149eece5e",
+     "616b204c791c",
+     "77c7bd3d5de3",
+     "8b34daad5260",
+     "9559b6b5dc34",
+     "b755bba47576",
+     "b7b970194b3d",
+     "c920e7766515",
+     "d9812bb789fd",
+     "e55866a55396",
+     "f9b2649d4e9c"
+    ],
+    "false_alarm_ids": []
+   }
+  },
+  "countdown": {
+   "open": {
+    "positive": 59,
+    "found": 48,
+    "recall_ci95": [
+     0.7,
+     0.89
+    ],
+    "negative": 609,
+    "false_alarms": 0,
+    "fp_rate_ci95": [
+     0.0,
+     0.01
+    ],
+    "missed_ids": [
+     "02cc81287be8",
+     "1649dfa0e050",
+     "2270b798d9ca",
+     "284ef9cdc63c",
+     "288693e09a9a",
+     "548cde9c8cc2",
+     "5a95445a3786",
+     "5c178c5c119e",
+     "5ca9cc5c920e",
+     "c628b5676f47",
+     "fe02c059fea0"
+    ],
+    "false_alarm_ids": []
+   },
+   "closed": {
+    "positive": 70,
+    "found": 51,
+    "recall_ci95": [
+     0.61,
+     0.82
+    ],
+    "negative": 562,
+    "false_alarms": 0,
+    "fp_rate_ci95": [
+     0.0,
+     0.01
+    ],
+    "missed_ids": [
+     "29cb8e396538",
+     "2ddd79bd2292",
+     "312efd4061db",
+     "3faefb1404ea",
+     "47914171c7b8",
+     "4bcdcdb66f85",
+     "65eb03cd9472",
+     "758edbd0c708",
+     "77e6349e056a",
+     "7b19afb1bb02",
+     "7b7b0a9b852b",
+     "87295e07d6e8",
+     "9f35be3c2a22",
+     "a9f509991af3",
+     "c91552664ca2",
+     "d741f838f763",
+     "e5c177ba7d13",
+     "f70c3245c975",
+     "f9176daf5784"
+    ],
+    "false_alarm_ids": []
+   }
+  }
+ }
+}

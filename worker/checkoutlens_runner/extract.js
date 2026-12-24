@@ -6,13 +6,19 @@
 (() => {
   // Same rules as checkoutlens_extract.money: "free" counts only in capitals or as a last word.
   const MONEY = /(?:₹|Rs\.?|INR)\s*\d(?:[\d,]*\d)?(?:\.\d{1,2})?|\d(?:[\d,]*\d)?(?:\.\d{1,2})?\s*\/-|\bFREE\b|मुफ़्त|मुफ्त|फ्री|\b[Ff]ree\s*$/g;
-  const TIMER = /\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d+\s*d\s+\d{1,2}:\d{2}/;
-  // Unit-style remaining time ("ends in 2h 15m", "3 hrs left"). Needs remaining-time wording, so
-  // delivery estimates and policy periods ("delivery in 3 days") are not collected.
-  const UNIT = "\\d+\\s*(?:days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\\b";
+  const TIMER = /(?<![\d:.])\d{1,2}\s?:\s?\d{2}(?!\d)/;
+  // Unit-style remaining time: with remaining-time wording ("ends in 2h 15m", "3 hrs left"), or
+  // in the shape of a running countdown ("00 Days 02 Hrs 26 Mins", "29 minutes :07 seconds").
+  // Delivery estimates and policy periods ("delivery in 3 days") have neither.
+  const UNIT = "\\d+\\s*:?\\s*(?:days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])";
   const UNIT_TIMER = new RegExp("\\b(?:ends?|ending|expires?|expiring)\\s+in\\b[^.]{0,40}\\d|" +
     UNIT + "[^.]{0,12}\\b(?:left|remaining)\\b|\\btime left\\b[^.]{0,20}\\d", "i");
-  const isTimer = (t) => TIMER.test(t) || (t.length <= 200 && UNIT_TIMER.test(t));
+  const UNIT_ALL = /(?<!\d)\d+\s*:?\s*(days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])/gi;
+  const unitShape = (t) => {
+    const k = new Set([...t.matchAll(UNIT_ALL)].map((m) => m[1][0].toLowerCase()));
+    return k.size >= 3 || (k.size === 2 && k.has("s"));
+  };
+  const isTimer = (t) => TIMER.test(t) || (t.length <= 200 && (UNIT_TIMER.test(t) || unitShape(t)));
   const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "INPUT", "SELECT", "TEXTAREA", "SVG"]);
   const norm = (s) => (s || "").replace(/\s+/g, " ").trim();
   // Text of an element: its text nodes, skipping scripts, styles and templates

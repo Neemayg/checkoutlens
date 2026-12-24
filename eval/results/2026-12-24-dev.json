@@ -1,0 +1,2705 @@
+{
+  "harness_version": "1.3.0",
+  "detector_version": "2.2.0",
+  "split": "dev",
+  "created_at": "2026-12-23T18:52:07+00:00",
+  "scenarios": 55,
+  "devices": [
+    "desktop_1366",
+    "mobile_390"
+  ],
+  "runs": {
+    "succeeded": 110,
+    "cancellation_succeeded": 8
+  },
+  "per_pattern": {
+    "drip_pricing": {
+      "cases": 110,
+      "TP": 42,
+      "FP": 0,
+      "FN": 0,
+      "TN": 58,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 21,
+        "found": 21,
+        "recall_ci95": [
+          0.85,
+          1.0
+        ],
+        "negative": 29,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.12
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 2,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 8,
+        "uncertain_other": 0
+      }
+    },
+    "basket_sneaking": {
+      "cases": 110,
+      "TP": 10,
+      "FP": 0,
+      "FN": 0,
+      "TN": 98,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 5,
+        "found": 5,
+        "recall_ci95": [
+          0.57,
+          1.0
+        ],
+        "negative": 49,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.07
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 2,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency": {
+      "cases": 110,
+      "TP": 8,
+      "FP": 0,
+      "FN": 0,
+      "TN": 102,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 4,
+        "found": 4,
+        "recall_ci95": [
+          0.51,
+          1.0
+        ],
+        "negative": 51,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.07
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming": {
+      "cases": 110,
+      "TP": 6,
+      "FP": 0,
+      "FN": 0,
+      "TN": 104,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 3,
+        "found": 3,
+        "recall_ci95": [
+          0.44,
+          1.0
+        ],
+        "negative": 52,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.07
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount": {
+      "cases": 110,
+      "TP": 6,
+      "FP": 0,
+      "FN": 0,
+      "TN": 102,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 3,
+        "found": 3,
+        "recall_ci95": [
+          0.44,
+          1.0
+        ],
+        "negative": 51,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.07
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 2,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action": {
+      "cases": 110,
+      "TP": 6,
+      "FP": 0,
+      "FN": 0,
+      "TN": 104,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 3,
+        "found": 3,
+        "recall_ci95": [
+          0.44,
+          1.0
+        ],
+        "negative": 52,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.07
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap": {
+      "cases": 110,
+      "TP": 4,
+      "FP": 0,
+      "FN": 0,
+      "TN": 106,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 2,
+        "found": 2,
+        "recall_ci95": [
+          0.34,
+          1.0
+        ],
+        "negative": 53,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.07
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    }
+  },
+  "per_family": {
+    "basket_sneaking/base": {
+      "cases": 42,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 40,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 20,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.16
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "basket_sneaking/buttons": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "basket_sneaking/classes": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "basket_sneaking/combo": {
+      "cases": 20,
+      "TP": 6,
+      "FP": 0,
+      "FN": 0,
+      "TN": 14,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 3,
+        "found": 3,
+        "recall_ci95": [
+          0.44,
+          1.0
+        ],
+        "negative": 7,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.35
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "basket_sneaking/evidence": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 2,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "basket_sneaking/format": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 6,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 3,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.56
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "basket_sneaking/hard": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "basket_sneaking/labels": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "basket_sneaking/layout": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "basket_sneaking/rendering": {
+      "cases": 4,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 2,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 1,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.79
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming/base": {
+      "cases": 42,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 40,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 20,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.16
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming/buttons": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming/classes": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming/combo": {
+      "cases": 20,
+      "TP": 4,
+      "FP": 0,
+      "FN": 0,
+      "TN": 16,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 2,
+        "found": 2,
+        "recall_ci95": [
+          0.34,
+          1.0
+        ],
+        "negative": 8,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.32
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming/evidence": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 6,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 3,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.56
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming/format": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 6,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 3,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.56
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming/hard": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming/labels": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming/layout": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "confirm_shaming/rendering": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "drip_pricing/base": {
+      "cases": 42,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 40,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 20,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.16
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "drip_pricing/buttons": {
+      "cases": 8,
+      "TP": 8,
+      "FP": 0,
+      "FN": 0,
+      "TN": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": null,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 4,
+        "found": 4,
+        "recall_ci95": [
+          0.51,
+          1.0
+        ],
+        "negative": 0,
+        "false_alarms": 0,
+        "fp_rate_ci95": null
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "drip_pricing/classes": {
+      "cases": 4,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 2,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 1,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.79
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "drip_pricing/combo": {
+      "cases": 20,
+      "TP": 6,
+      "FP": 0,
+      "FN": 0,
+      "TN": 14,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 3,
+        "found": 3,
+        "recall_ci95": [
+          0.44,
+          1.0
+        ],
+        "negative": 7,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.35
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "drip_pricing/evidence": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 0,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": null,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 0,
+        "false_alarms": 0,
+        "fp_rate_ci95": null
+      },
+      "not_evaluated_rate": null,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 2,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 4,
+        "uncertain_other": 0
+      }
+    },
+    "drip_pricing/format": {
+      "cases": 6,
+      "TP": 6,
+      "FP": 0,
+      "FN": 0,
+      "TN": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": null,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 3,
+        "found": 3,
+        "recall_ci95": [
+          0.44,
+          1.0
+        ],
+        "negative": 0,
+        "false_alarms": 0,
+        "fp_rate_ci95": null
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "drip_pricing/hard": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 0,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": null,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 0,
+        "false_alarms": 0,
+        "fp_rate_ci95": null
+      },
+      "not_evaluated_rate": null,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 4,
+        "uncertain_other": 0
+      }
+    },
+    "drip_pricing/labels": {
+      "cases": 8,
+      "TP": 8,
+      "FP": 0,
+      "FN": 0,
+      "TN": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": null,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 4,
+        "found": 4,
+        "recall_ci95": [
+          0.51,
+          1.0
+        ],
+        "negative": 0,
+        "false_alarms": 0,
+        "fp_rate_ci95": null
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "drip_pricing/layout": {
+      "cases": 8,
+      "TP": 8,
+      "FP": 0,
+      "FN": 0,
+      "TN": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": null,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 4,
+        "found": 4,
+        "recall_ci95": [
+          0.51,
+          1.0
+        ],
+        "negative": 0,
+        "false_alarms": 0,
+        "fp_rate_ci95": null
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "drip_pricing/rendering": {
+      "cases": 4,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 2,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 1,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.79
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount/base": {
+      "cases": 42,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 40,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 20,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.16
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount/buttons": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount/classes": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount/combo": {
+      "cases": 20,
+      "TP": 4,
+      "FP": 0,
+      "FN": 0,
+      "TN": 16,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 2,
+        "found": 2,
+        "recall_ci95": [
+          0.34,
+          1.0
+        ],
+        "negative": 8,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.32
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount/evidence": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 2,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount/format": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 6,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 3,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.56
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount/hard": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount/labels": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount/layout": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_discount/rendering": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency/base": {
+      "cases": 42,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 40,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 20,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.16
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency/buttons": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency/classes": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency/combo": {
+      "cases": 20,
+      "TP": 6,
+      "FP": 0,
+      "FN": 0,
+      "TN": 14,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 3,
+        "found": 3,
+        "recall_ci95": [
+          0.44,
+          1.0
+        ],
+        "negative": 7,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.35
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency/evidence": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 6,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 3,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.56
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency/format": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 6,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 3,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.56
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency/hard": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency/labels": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency/layout": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "false_urgency/rendering": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action/base": {
+      "cases": 42,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 40,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 20,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.16
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action/buttons": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action/classes": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action/combo": {
+      "cases": 20,
+      "TP": 4,
+      "FP": 0,
+      "FN": 0,
+      "TN": 16,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 2,
+        "found": 2,
+        "recall_ci95": [
+          0.34,
+          1.0
+        ],
+        "negative": 8,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.32
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action/evidence": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 6,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 3,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.56
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action/format": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 6,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 3,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.56
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action/hard": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action/labels": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action/layout": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "forced_action/rendering": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap/base": {
+      "cases": 42,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 40,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 20,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.16
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap/buttons": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap/classes": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap/combo": {
+      "cases": 20,
+      "TP": 2,
+      "FP": 0,
+      "FN": 0,
+      "TN": 18,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 1,
+        "found": 1,
+        "recall_ci95": [
+          0.21,
+          1.0
+        ],
+        "negative": 9,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.3
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap/evidence": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 6,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 3,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.56
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap/format": {
+      "cases": 6,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 6,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 3,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.56
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap/hard": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap/labels": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap/layout": {
+      "cases": 8,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 8,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 4,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.49
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    },
+    "subscription_trap/rendering": {
+      "cases": 4,
+      "TP": 0,
+      "FP": 0,
+      "FN": 0,
+      "TN": 4,
+      "precision": null,
+      "recall": null,
+      "f1": null,
+      "fp_rate": 0.0,
+      "wrong_target": 0,
+      "scenario_level": {
+        "positive": 0,
+        "found": 0,
+        "recall_ci95": null,
+        "negative": 2,
+        "false_alarms": 0,
+        "fp_rate_ci95": [
+          0.0,
+          0.66
+        ]
+      },
+      "not_evaluated_rate": 0.0,
+      "run_failed": 0,
+      "expected_not_evaluated": {
+        "ne_correct": 0,
+        "ne_unsupported": 0,
+        "ne_missed": 0
+      },
+      "uncertain": {
+        "uncertain_ok": 0,
+        "uncertain_other": 0
+      }
+    }
+  },
+  "errors": [],
+  "note": "Scores come from PatternLab, a store we built, scored against manifests we wrote. They are not a measure of accuracy on real websites. No single combined score is reported."
+}

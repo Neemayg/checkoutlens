@@ -21,6 +21,7 @@ from .capture import EXTRACT_JS, ArtefactStore, NetworkLog, capture_snapshot
 from .guard import GuardEvent, RequestGuard
 from .journey import Journey
 from .launch import new_context
+from .pii import is_personal_field
 from .policy import relative_path
 from .redact import redact_url
 from .walls import Wall, detect_wall
@@ -88,6 +89,9 @@ class DeviceRun:
                  store: ArtefactStore | None = None, trace: bool = False) -> None:
         self.journey, self.target, self.device, self.store = journey, target, device, store
         self.browser = browser
+        # Personal values this journey enters; the page may repeat them (review DET-12).
+        self.typed = [s.value for s in journey.steps
+                      if s.op == "fill" and is_personal_field(s.name)]
         # Traces hold full network and DOM detail: PatternLab only (architecture §11).
         self.trace = trace and target.kind == "patternlab" and store is not None
         self.context = new_context(browser, device)
@@ -289,7 +293,8 @@ class DeviceRun:
                 stage = step.stage or stage
                 rec = StepRecord(idx, step.op, stage, redact_url(self.page.url), time.time())
                 if step.op == "snapshot":
-                    rec.snapshot = capture_snapshot(self.page, self.store, idx)
+                    rec.snapshot = capture_snapshot(
+                        self.page, self.store, idx, self.typed)
                     self._check()
                 elif step.op == "new_session_probe":
                     rec.snapshot = {"timer_probe": probe}

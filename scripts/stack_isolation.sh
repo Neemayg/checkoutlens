@@ -134,41 +134,7 @@ $C logs browser 2>/dev/null | grep -q '"chromium_sandbox":true' || fail "the bro
 # namespace (two or more entries in NSpid), and no process may carry --no-sandbox. Then open a page
 # in a second Chromium in the same container and require the page's renderer to be in its own
 # namespace AND to have more seccomp filters than the container gave it.
-$C exec -T browser python3 - <<'PY' || fail "Chromium's sandbox is not in force"
-import glob, os
-from playwright.sync_api import sync_playwright
-
-def procs():
-    out = {}
-    for d in glob.glob("/proc/[0-9]*"):
-        try:
-            cmd = open(d + "/cmdline", "rb").read().replace(b"\0", b" ").decode()
-            st = dict(l.rstrip("\n").split(":\t", 1) for l in open(d + "/status") if ":\t" in l)
-        except OSError:
-            continue
-        if "chrom" in cmd or "headless_shell" in cmd:
-            out[int(os.path.basename(d))] = (cmd, st)
-    return out
-
-served = procs()
-assert served, "no Chromium process found"
-assert not [c for c, _ in served.values() if " --no-sandbox" in c], "a process runs with --no-sandbox"
-zygotes = [st for c, st in served.values() if "--type=zygote" in c and "--no-zygote-sandbox" not in c]
-assert zygotes and all(len(st["NSpid"].split()) >= 2 for st in zygotes), \
-    [st["NSpid"] for st in zygotes]
-own = int(dict(l.rstrip("\n").split(":\t", 1) for l in open("/proc/self/status") if ":\t" in l)["Seccomp_filters"])
-with sync_playwright() as p:
-    b = p.chromium.launch(chromium_sandbox=True)
-    pg = b.new_page()
-    pg.set_content("<p>ok</p>")
-    r = [st for pid, (c, st) in procs().items() if pid not in served and "--type=renderer" in c]
-    assert r, "no renderer found"
-    for st in r:
-        assert len(st["NSpid"].split()) >= 2, ("renderer shares the container's namespace", st["NSpid"])
-        assert int(st["Seccomp_filters"]) > own, ("renderer has no filter of its own", st["Seccomp_filters"], own)
-    b.close()
-print("sandboxed zygotes:", len(zygotes), "renderers checked:", len(r))
-PY
+$C exec -T browser python3 - < scripts/browser_sandbox_check.py || fail "Chromium's sandbox is not in force"
 echo "PASS Chromium's sandbox is on: page processes run in their own namespace with their own seccomp filter"
 
 echo "== worker image holds its runtime assets and nothing else (change C) =="

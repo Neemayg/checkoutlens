@@ -20,41 +20,67 @@ from .findings import Finding, observed
 
 NAME = "confirm_shaming"
 
-# First-person phrases that put the user down for declining. English, Hinglish and
-# common Hindi. Matched on the decline text only.
+# First-person phrases that put the user down for declining: they reject a benefit nobody
+# rejects ("I don't want to save money") or embrace a loss ("I'd rather pay full price").
+# English, Hinglish and common Hindi, matched on the decline text only. The English rules were
+# widened in 2.2.0 from the open half of the external wording test (eval/external, review DET-04).
+_I_WOULD = r"\bi(?:(?:'d|'ll|\s+would|\s+will)?\s+(?:much\s+)?rather|\s+prefer(?:\s+to)?)"
+_NOT = r"\bi\s+(?:really\s+|just\s+)?(?:don'?t|do\s+not)\s+(?:really\s+)?"
+_FEW = r"(?:\s+(?:a|an|any|the|my|this|your|getting|to\s+get|exclusive|great|big|special|amazing|" \
+       r"extra|more|cool|\d+%)){0,3}"
+# "Gift wrap", "offers by email" and "free returns" are ordinary things to decline.
+_BENEFIT = r"\s+(?:(?:discounts?|deals?|offers?|savings?|coupons?|bargains?|prizes?|rewards?|" \
+           r"off|winning)\b(?!\s+(?:e-?mails?|sms|codes?|alerts?|notifications?|updates?|by|via|" \
+           r"on|over|through|from)\b)|free\s+(?:stuff|gifts?|money|shipping|things)\b" \
+           r"(?!\s*(?:wrap|message|receipt|bag|note|box|card))|money\b)"
+# Saving money, not saving a card, an address or something for later.
+_SAVE = r"\s+(?:to\s+)?sav(?:e|ing)\b(?!\s+(?:my|the|this|these|it|for|your|as|payment|card|" \
+        r"address|details?)\b)"
+_LOSS = r"\s+(?:to\s+)?(?:just\s+)?(?:still\s+)?(?:want\s+to\s+)?pay(?:ing)?\s+(?:the\s+)?" \
+        r"(?:more\b|extra\b(?!\s+(?:attention|care))|(?:full|regular|higher)\s+price|for\s+(?:shipping|delivery)\b)"
 SHAME = [
-    r"\bi\s+(?:don'?t|do\s+not)\s+(?:care|want\s+to\s+save|like\s+(?:saving|deals|discounts))\b",
-    r"\bi\s+(?:prefer|like|love|enjoy|want)\s+(?:paying|to\s+pay)\s+(?:more|full\s+price)\b",
+    _NOT + r"(?:want|like|need|love|enjoy)" + _FEW + _BENEFIT,
+    _NOT + r"(?:want|like|need|love|enjoy|care\s+(?:to|about))" + _SAVE,
+    _NOT + r"(?:care\b(?!\s+(?:to|for)\b)|feel\s+lucky|mind\s+(?:losing|missing|paying\s+more))",
+    r"\bi\s+(?:hate|despise|dislike)" + _FEW + r"(?:" + _BENEFIT + r"|" + _SAVE + r"|\s+stuff\b)",
     # "I'd rather pay on delivery" is an ordinary payment choice; only paying MORE (or losing,
     # missing, risking) is self-blame (review DET-07).
-    r"\bi(?:'d|\s+would)\s+rather\s+(?:lose|miss|risk|overpay|pay\s+(?:more|full|extra))\b",
-    r"\bi(?:'m|\s+am)\s+(?:fine|ok|okay|happy)\s+with\s+(?:\w+\s+){0,5}"
-    r"(?:lost|broken|damaged|late|missing|ruined)\b",
+    _I_WOULD + _LOSS,
+    _I_WOULD + r"\s+(?:to\s+)?(?:lose|miss|risk|overpay|losing|missing|risking|overpaying|"
+    r"wasting)\b",
+    _I_WOULD + r"\s+not\s+(?:save|win)\b(?!\s+(?:my|the|this|it|for)\b)",
+    r"\bi(?:'ll|\s+will)\s+(?:just\s+|still\s+)?(?:risk\s+it|take\s+my\s+chances)\b",
+    r"\bi(?:(?:'ll|\s+will)|\s+(?:want|like|love|enjoy))" + _LOSS,
+    r"\bi(?:'ll|\s+will)\s+(?:just\s+)?(?:shop|continue|order|check\s*out|buy)\s+without\s+"
+    r"(?:a\s+|the\s+|my\s+|any\s+)?(?:discounts?|savings?|deals?)\b",
     r"\bi(?:'m|\s+am)\s+(?:fine|ok|okay|happy)\s+(?:with\s+)?(?:losing|paying\s+more|"
     r"missing\s+out|risking|my\s+order\s+(?:arriving\s+)?broken)\b",
-    r"\bi\s+(?:hate|don'?t\s+need)\s+(?:saving|savings|money|deals|free)\b",
-    r"\bi(?:'ll|\s+will)\s+(?:pay\s+full\s+price|risk\s+it|take\s+my\s+chances)\b",
-    # "No, I prefer standard delivery" is neutral; the object must be a loss (review DET-07).
-    r"\b(?:no|nah),?\s+i\s+(?:like|love|prefer)\s+(?:to\s+)?(?:paying\s+(?:more|full)|pay\s+"
-    r"(?:more|full)|losing|missing|wasting|overpaying|risking|full\s+price)\b",
+    r"\bi(?:'m|\s+am)\s+(?:fine|ok|okay|happy)\s+with\s+(?:\w+\s+){0,5}"
+    r"(?:lost|broken|damaged|late|missing|ruined)\b",
     r"\bmujhe\s+(?:parwah|parvah|farak|fark)\s+nahi\b",
     r"\bmujhe\s+(?:bachat|savings?|discount)\s+nahi\s+chahiye\b",
     r"मुझे\s+(?:परवाह|फ़र्क|फर्क)\s+नहीं",
     r"मुझे\s+(?:बचत|छूट)\s+नहीं\s+चाहिए",
 ]
 SHAME_RE = re.compile("|".join(SHAME), re.IGNORECASE)
+# Real pages write apostrophes in several ways ("don’t", "I´d").
+_QUOTES = str.maketrans(dict.fromkeys("’‘ʼ´`′", "'"))
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.translate(_QUOTES).split())
 
 
 def detect(tl: Timeline, device: str) -> Finding | None:
     for sp in tl.pages:
         for pair in sp.page.offers:
             decline = pair.decline or ""
-            m = SHAME_RE.search(decline)
+            m = SHAME_RE.search(_plain(decline))
             if not m:
                 continue
             accept = pair.accept or ""
             signals = ["CS1_decline_worded_to_shame"]
-            if accept and not SHAME_RE.search(accept):
+            if accept and not SHAME_RE.search(_plain(accept)):
                 signals.append("CS2_asymmetric_choice_wording")
             if pair.decline_kind == "link":
                 signals.append("CS3_decline_less_prominent")
