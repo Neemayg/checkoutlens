@@ -74,3 +74,12 @@ def test_gitignore_blocks_browser_data_and_secrets() -> None:
         ["git", "check-ignore", "--no-index", ".env.example"], cwd=REPO, capture_output=True
     )
     assert keep.returncode == 1  # .env.example must stay committable
+
+
+def test_lock_file_hashes_are_skipped_but_nothing_else(tmp_path: Path) -> None:
+    phone = "98765" + "43210"
+    lock = tmp_path / "a.lock"
+    lock.write_text(f"x==1 \\\n    --hash=sha256:{phone}{'a' * 54}\n", encoding="utf-8")
+    assert hygiene.scan([lock], tmp_path) == []
+    lock.write_text(f"x==1 \\\n    --hash=sha256:{'a' * 64}\n# call {phone}\n", encoding="utf-8")
+    assert any("mobile" in p for p in hygiene.scan([lock], tmp_path))

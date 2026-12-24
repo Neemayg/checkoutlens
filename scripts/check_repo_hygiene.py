@@ -85,6 +85,10 @@ def scan(files: list[Path], root: Path) -> list[str]:
             continue
         try:
             text = f.read_text(encoding="utf-8")
+            if f.suffix == ".lock":
+                # Package hashes contain runs of digits. Only exact pip hashes are left out;
+                # everything else in the file is still scanned.
+                text = re.sub(r"--hash=sha256:[0-9a-f]{64}(?![0-9a-f])", "", text)
         except (UnicodeDecodeError, OSError):
             continue  # binary; path rules above still apply
         for name, pat in SECRET_CONTENT_PATTERNS.items():
