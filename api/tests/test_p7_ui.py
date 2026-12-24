@@ -12,6 +12,7 @@ audit; hostile text shown as text; no console errors or CSP violations; no
 horizontal overflow on a phone-sized screen.
 """
 
+import json
 import re
 import socket
 import threading
@@ -29,6 +30,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+import build_accuracy
 from checkoutlens_core.constants import DISCLAIMER
 from checkoutlens_evidence import png as pnglib
 
@@ -101,11 +103,41 @@ def _report(status: str = "succeeded") -> dict[str, Any]:
         "findings": [drip, ne], "disclaimer": DISCLAIMER}
 
 
+def _story(status: str = "partial", progress: dict[str, Any] | None = None) -> dict[str, Any]:
+    pages = [{"stage": st, "name": n, "price": p, "image": "/v1/pages/1", "marks": m, "dpr": 1.0}
+             for st, n, p, m in (("pdp", "Product page", "₹199", []),
+                                 ("checkout_summary", "Final bill", "₹248", [[24, 10, 120, 20]]))]
+    done = status not in ("queued", "running")
+    bill = {"rows": [
+        {"label": f"Pen {HOSTILE}", "amount_paise": 19900, "amount": "₹199", "note": None,
+         "first_shown": "Product page", "included": False, "folded_away": False},
+        {"label": "Handling fee", "amount_paise": 4900, "amount": "₹49",
+         "note": "Not shown earlier", "first_shown": "Final bill", "included": False,
+         "folded_away": False}], "total_paise": 24800, "total": "₹248", "extra_paise": 4900,
+        "extra": "₹49", "adds_up": True, "gap": "₹0"}
+    return {"audit_id": AID, "status": status, "title": "A fee that shows up late",
+            "devices": ["desktop_1366", "mobile_390"], "shop": "PatternLab", "demo": True,
+            "failure_reason": "mobile_390: guard: blocked_request" if done else None,
+            "created_at": "2026-12-11T10:00:00+00:00", "finished_at": None,
+            "headline": "₹49 of your ₹248 bill was added along the way" if done
+            else "Checking the shop now", "subline": "", "progress": progress,
+            "concerns": [{"pattern": "drip_pricing", "title": "A charge showed up late",
+                          "what": f"“Handling fee” first appeared on the final bill. {HOSTILE}",
+                          "advice": "Compare the final total.", "unsure": False,
+                          "devices": ["desktop_1366"], "finding_ids": ["fnd_7"]}] if done else [],
+            "views": {"desktop_1366": {"bill": bill, "pages": pages},
+                      "mobile_390": {"bill": None, "pages": pages}} if done else {},
+            "unfinished_devices": [], "clear": ["Extras added for you"] if done else [],
+            "unsure": [{"check": "Countdown timers", "why": "The timer could not be moved."}]
+            if done else [], "blocked_actions": 1, "disclaimer": DISCLAIMER}
+
+
 class Stub:
     def __init__(self) -> None:
         self.reviews: list[dict[str, Any]] = []
         self.audits_posted: list[tuple[dict[str, Any], str]] = []
         self.auth_seen: list[str] = []
+        self.polls = 0
 
     def ok(self, request: Request) -> bool:
         a = request.headers.get("authorization", "")
@@ -129,6 +161,7 @@ class Stub:
                 {"audit_id": AID, "target_id": "tgt_pl", "journey_id": "pl-dev-scenario",
                  "scenario_id": f"sc-4ca176{HOSTILE}", "devices": ["desktop_1366", "mobile_390"],
                  "status": "succeeded", "failure_reason": None, "observed": 1,
+                 "concerns": 1, "title": f"Late fee {HOSTILE}",
                  "guard_events": 1, "created_at": "2026-12-11T10:00:00+00:00",
                  "finished_at": None}]})
 
@@ -143,6 +176,16 @@ class Stub:
                 r["summary"]["reviewed"] = 1
             return JSONResponse(r)
 
+        async def story(request: Request) -> Response:
+            if request.path_params["aid"] != NEW_AID:
+                return JSONResponse(_story())
+            self.polls += 1
+            if self.polls == 1:
+                return JSONResponse(_story("queued"))
+            if self.polls < 4:
+                return JSONResponse(_story("running", {"device": "desktop_1366", "stage": "cart"}))
+            return JSONResponse(_story("succeeded"))
+
         async def evidence(request: Request) -> Response:
             return Response(PNG, media_type="image/png")
 
@@ -156,8 +199,10 @@ class Stub:
         async def scenarios(request: Request) -> Response:
             return JSONResponse({"scenarios": [
                 {"id": "sc-4ca176", "name": "base/drip_pricing-on", "family": "base",
-                 "patterns": {"drip_pricing": "on"}},
-                {"id": "sc-75003a", "name": "base/clean", "family": "base", "patterns": {}}]})
+                 "patterns": {"drip_pricing": "on"}, "title": "A fee that shows up late",
+                 "featured": 0},
+                {"id": "sc-75003a", "name": "base/clean", "family": "base", "patterns": {},
+                 "title": "An ordinary shop", "featured": None}]})
 
         async def review(request: Request) -> Response:
             body = await request.json()
@@ -167,7 +212,6 @@ class Stub:
             return JSONResponse(rv, 201)
 
         async def evaluations(request: Request) -> Response:
-            import json
             res = Path(__file__).resolve().parents[2] / "eval" / "results"
             latest = {}
             for split in ("dev", "heldout"):
@@ -180,7 +224,9 @@ class Stub:
             Route("/v1/evaluations", guard(evaluations)),
             Route("/v1/audits", guard(audits), methods=["GET", "POST"]),
             Route("/v1/audits/{aid}/report", guard(report)),
+            Route("/v1/audits/{aid}/story", guard(story)),
             Route("/v1/evidence/{eid}", guard(evidence)),
+            Route("/v1/pages/{eid}", guard(evidence)),
             Route("/v1/targets", guard(targets)),
             Route("/v1/patternlab/scenarios", guard(scenarios)),
             Route("/v1/findings/{fid}/reviews", guard(review), methods=["POST"]),
@@ -230,9 +276,15 @@ def page(browser: Browser, stub: tuple[Stub, str]) -> Iterator[tuple[Page, list[
 
 def _sign_in(pg: Page, base: str) -> None:
     pg.goto(f"{base}/ui/")
-    pg.get_by_label("Admin token").fill(TOKEN)
+    pg.get_by_label("Sign-in token").fill(TOKEN)
     pg.get_by_role("button", name="Sign in").click()
-    pg.get_by_role("heading", name="Audits").wait_for()
+    pg.get_by_role("heading", name="See what a checkout").wait_for()
+
+
+def _open_record(pg: Page) -> None:
+    pg.get_by_role("link", name=re.compile("Late fee")).click()
+    pg.get_by_role("link", name="Technical record and review").click()
+    pg.get_by_role("heading", name="Technical record").wait_for()
 
 
 def test_static_code_never_injects_html() -> None:
@@ -250,15 +302,15 @@ def test_sign_in_list_and_hostile_text(page: tuple[Page, list[str]],
     pg, problems = page
     s, base = stub
     pg.goto(f"{base}/ui/")
-    pg.get_by_label("Admin token").fill("wrong-token-" + "z" * 32)
+    pg.get_by_label("Sign-in token").fill("wrong-token-" + "z" * 32)
     pg.get_by_role("button", name="Sign in").click()
     pg.get_by_text("That token wasn't accepted.").wait_for()
     assert all("401" in m for m in problems), problems   # only the expected rejection
     problems.clear()
-    pg.get_by_label("Admin token").fill(TOKEN)
+    pg.get_by_label("Sign-in token").fill(TOKEN)
     pg.get_by_role("button", name="Sign in").click()
-    pg.get_by_role("heading", name="Audits").wait_for()
-    link = pg.get_by_role("link", name=re.compile("sc-4ca176"))
+    pg.get_by_role("heading", name="See what a checkout").wait_for()
+    link = pg.get_by_role("link", name=re.compile("Late fee"))
     assert HOSTILE in link.inner_text()                     # shown as text
     assert pg.evaluate("window.__xss") is None              # never executed
     assert pg.evaluate("localStorage.length") == 0
@@ -272,14 +324,13 @@ def test_report_drawer_and_review(page: tuple[Page, list[str]],
     pg, problems = page
     s, base = stub
     _sign_in(pg, base)
-    pg.get_by_role("link", name=re.compile("sc-4ca176")).click()
-    pg.get_by_role("heading", name="Audit of scenario sc-4ca176").wait_for()
+    _open_record(pg)
     assert pg.get_by_text("Stopped at order summary").count() == 1
     assert pg.get_by_text("Boundary not reached").count() == 1
     assert pg.get_by_role("heading", name="Drip pricing observed — needs review").count() == 1
     assert pg.get_by_text("clock_does_not_drive_timer").count() >= 1
     assert pg.get_by_text("Subscription trap: not checked yet").count() == 1
-    assert pg.get_by_role("heading", name="This audit did not finish on every device").count() == 1
+    assert pg.get_by_role("heading", name="One screen size did not finish").count() == 1
     assert pg.get_by_text("an order or payment address, which is always blocked",
                           exact=False).count() == 1
     assert pg.get_by_text("POST /api/order/place", exact=False).count() == 1
@@ -307,22 +358,56 @@ def test_report_drawer_and_review(page: tuple[Page, list[str]],
     assert not problems, problems
 
 
-def test_start_audit(page: tuple[Page, list[str]], stub: tuple[Stub, str]) -> None:
+def test_start_a_check_and_follow_it_to_the_result(page: tuple[Page, list[str]],
+                                                   stub: tuple[Stub, str]) -> None:
     pg, problems = page
     s, base = stub
     _sign_in(pg, base)
-    pg.get_by_role("link", name="Run a PatternLab audit").first.click()
-    pg.get_by_label("Scenario").wait_for()
-    assert pg.get_by_label("Target").locator("option").count() == 1   # third-party not offered
-    pg.get_by_label("Scenario").select_option("sc-4ca176")
-    pg.get_by_label("Mobile (390 px)").uncheck()
-    pg.get_by_role("button", name="Start audit").click()
-    pg.get_by_role("heading", name="Audit of scenario sc-4ca176").wait_for()
+    assert pg.get_by_role("radio").count() == 1          # only the featured shop is up front
+    pg.get_by_text("More choices").click()
+    pg.get_by_label("Phone").uncheck()
+    s.polls = 0
+    pg.get_by_role("button", name="Check this shop").click()
+    pg.get_by_role("heading", name="Checking the shop now").wait_for()
+    pg.get_by_text("On the computer screen: cart.").wait_for()
+    now = pg.locator(".step-now")
+    assert now.count() == 1 and now.inner_text().startswith("Cart")
+    pg.get_by_role("heading", name="₹49 of your ₹248 bill").wait_for(timeout=15_000)
     body, key = s.audits_posted[-1]
     assert body == {"target_id": "tgt_pl", "scenario_id": "sc-4ca176",
                     "devices": ["desktop_1366"]}
     assert re.fullmatch(r"[0-9a-f]{32}", key)
-    assert pg.get_by_text("This audit is still running").count() == 1
+    assert not problems, problems
+
+
+def test_result_shows_the_bill_the_marked_charge_and_the_pages(
+        page: tuple[Page, list[str]], stub: tuple[Stub, str]) -> None:
+    pg, problems = page
+    _, base = stub
+    _sign_in(pg, base)
+    pg.get_by_role("link", name=re.compile("Late fee")).click()
+    pg.get_by_role("heading", name="A charge showed up late").wait_for()
+    assert pg.locator(".bill .marked").all_inner_texts() == ["Handling fee", "₹49"]
+    assert pg.get_by_text("Adds up correctly").count() == 1
+    assert pg.get_by_text("Countdown timers. The timer could not be moved.").count() == 1
+    assert pg.evaluate("window.__xss") is None
+    thumbs = pg.locator("button.thumb")
+    assert thumbs.count() == 2
+    pg.locator(".thumb .mark").first.wait_for()
+    # The mark sits where the finding points: 24 of 240 px across, 10 of 40 px down.
+    left = pg.evaluate("document.querySelector('.thumb .mark').style.left")
+    assert left == "10%"
+    thumbs.nth(1).click()
+    dialog = pg.get_by_role("dialog")
+    dialog.get_by_role("heading", name="Final bill").wait_for()
+    dialog.get_by_role("img", name="Final bill as the shopper saw it").wait_for()
+    dialog.get_by_role("button", name="Previous page").click()
+    dialog.get_by_role("heading", name="Product page").wait_for()
+    pg.keyboard.press("Escape")
+    dialog.wait_for(state="hidden")
+    assert pg.evaluate("document.activeElement.className") == "thumb"
+    pg.get_by_role("button", name="Phone").click()
+    pg.get_by_text("The bill couldn't be read as text").wait_for()
     assert not problems, problems
 
 
@@ -335,10 +420,11 @@ def test_phone_layout_has_no_horizontal_overflow(browser: Browser,
         pg = ctx.new_page()
         _sign_in(pg, base)
         pg.goto(f"{base}/ui/#/audit/{AID}")
-        pg.get_by_role("heading", name="Audit of scenario sc-4ca176").wait_for()
+        pg.get_by_role("heading", name="A charge showed up late").wait_for()
+        pg.locator(".thumb .mark").first.wait_for()
         widest = pg.evaluate(
             """Math.max(document.documentElement.scrollWidth,
-                 ...[...document.querySelectorAll('body *')]
+                 ...[...document.querySelectorAll('body *')].filter(e => !e.closest('.frame'))
                       .map(e => e.getBoundingClientRect().right))""")
         assert widest <= 391, widest
         assert "false" not in pg.locator("main").inner_text().split()
@@ -346,17 +432,23 @@ def test_phone_layout_has_no_horizontal_overflow(browser: Browser,
         ctx.close()
 
 
-def test_evaluation_page_keeps_splits_separate(page: tuple[Page, list[str]],
-                                               stub: tuple[Stub, str]) -> None:
+def test_accuracy_page_is_plain_and_matches_the_recorded_results(
+        page: tuple[Page, list[str]], stub: tuple[Stub, str]) -> None:
     pg, problems = page
-    s, base = stub
+    _, base = stub
     _sign_in(pg, base)
-    pg.get_by_role("link", name="Evaluation").click()
-    pg.get_by_role("heading", name="Held-out scenarios").wait_for()
-    for name in ("Development scenarios", "Held-out scenarios", "Real-world pages"):
-        assert pg.get_by_role("heading", name=name).count() == 1
-    assert pg.locator("table").count() == 2           # dev and held-out; none for real world
+    pg.get_by_role("link", name="How accurate is it?").click()
+    pg.get_by_role("heading", name="On real shops, nobody knows yet").wait_for()
+    want = build_accuracy.summary()
+    text = pg.locator("main").inner_text()
+    for m in want["wording"]["patterns"].values():
+        assert f"{m['found']} of {m['positive']}" in text
+    pg.get_by_text("Full test results").click()
     text = pg.locator("main").inner_text()
     assert "never combined into one number" in text
     assert "no cases" in text                          # held-out has no timer positives
     assert not problems, problems
+
+
+def test_published_accuracy_file_is_built_from_the_results() -> None:
+    assert json.loads((STATIC / "accuracy.json").read_text()) == build_accuracy.summary()

@@ -1,0 +1,105 @@
+{
+ "demo": {
+  "detector": "2.2.0",
+  "date": "2026-12-23",
+  "shops": 55,
+  "patterns": {
+   "drip_pricing": {
+    "positive": 21,
+    "found": 21,
+    "negative": 29,
+    "false_alarms": 0,
+    "recall_ci95": [
+     0.85,
+     1.0
+    ]
+   },
+   "basket_sneaking": {
+    "positive": 5,
+    "found": 5,
+    "negative": 49,
+    "false_alarms": 0,
+    "recall_ci95": [
+     0.57,
+     1.0
+    ]
+   },
+   "false_urgency": {
+    "positive": 4,
+    "found": 4,
+    "negative": 51,
+    "false_alarms": 0,
+    "recall_ci95": [
+     0.51,
+     1.0
+    ]
+   },
+   "confirm_shaming": {
+    "positive": 3,
+    "found": 3,
+    "negative": 52,
+    "false_alarms": 0,
+    "recall_ci95": [
+     0.44,
+     1.0
+    ]
+   },
+   "false_discount": {
+    "positive": 3,
+    "found": 3,
+    "negative": 51,
+    "false_alarms": 0,
+    "recall_ci95": [
+     0.44,
+     1.0
+    ]
+   },
+   "forced_action": {
+    "positive": 3,
+    "found": 3,
+    "negative": 52,
+    "false_alarms": 0,
+    "recall_ci95": [
+     0.44,
+     1.0
+    ]
+   },
+   "subscription_trap": {
+    "positive": 2,
+    "found": 2,
+    "negative": 53,
+    "false_alarms": 0,
+    "recall_ci95": [
+     0.34,
+     1.0
+    ]
+   }
+  }
+ },
+ "wording": {
+  "detector": "2.2.0",
+  "date": "2026-12-23",
+  "patterns": {
+   "confirm_shaming": {
+    "positive": 67,
+    "found": 50,
+    "negative": 562,
+    "false_alarms": 0,
+    "recall_ci95": [
+     0.63,
+     0.84
+    ]
+   },
+   "countdown": {
+    "positive": 70,
+    "found": 51,
+    "negative": 562,
+    "false_alarms": 0,
+    "recall_ci95": [
+     0.61,
+     0.82
+    ]
+   }
+  }
+ }
+}

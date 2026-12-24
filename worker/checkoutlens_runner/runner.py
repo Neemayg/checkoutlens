@@ -86,7 +86,9 @@ def _rel(url: str, prefix: str) -> str | None:
 
 class DeviceRun:
     def __init__(self, browser: Browser, journey: Journey, target: Target, device: str,
-                 store: ArtefactStore | None = None, trace: bool = False) -> None:
+                 store: ArtefactStore | None = None, trace: bool = False,
+                 on_stage: Callable[[str], None] | None = None) -> None:
+        self.on_stage = on_stage
         self.journey, self.target, self.device, self.store = journey, target, device, store
         self.browser = browser
         # Personal values this journey enters; the page may repeat them (review DET-12).
@@ -290,6 +292,8 @@ class DeviceRun:
                 if time.monotonic() > step_end:
                     raise TimeoutError(f"step {idx + 1} exceeded {STEP_TIMEOUT_S} s")
                 self._check(walls=True)
+                if step.stage and step.stage != stage and self.on_stage is not None:
+                    self.on_stage(step.stage)
                 stage = step.stage or stage
                 rec = StepRecord(idx, step.op, stage, redact_url(self.page.url), time.time())
                 if step.op == "snapshot":
@@ -339,5 +343,7 @@ class DeviceRun:
 
 
 def run_device(browser: Browser, journey: Journey, target: Target, device: str,
-               store: ArtefactStore | None = None, trace: bool = False) -> DeviceResult:
-    return DeviceRun(browser, journey, target, device, store, trace).run()
+               store: ArtefactStore | None = None, trace: bool = False,
+               on_stage: Callable[[str], None] | None = None) -> DeviceResult:
+    """`on_stage` is told each time the run reaches a new stage (for a progress display)."""
+    return DeviceRun(browser, journey, target, device, store, trace, on_stage).run()

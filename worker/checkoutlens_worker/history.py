@@ -6,10 +6,23 @@ detector reports "not evaluated: insufficient_historical_price_data" instead of 
 """
 
 import json
+import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from typing import Any
+
+from checkoutlens_runner.journey import Journey
+
+PRODUCT_RE = re.compile(r"/products/([A-Za-z0-9_-]+)")
+
+
+def viewed_skus(journey: Journey) -> list[str]:
+    """Every product whose page the journey opens. The discount check looks at all of them, so
+    the item that is finally bought is not enough."""
+    urls = [m.group(1) for s in journey.steps if s.op == "goto" and s.url
+            and (m := PRODUCT_RE.search(s.url))]
+    return list(dict.fromkeys(urls + [i.sku for i in journey.intended_items]))
 
 
 def _urllib_fetch(url: str) -> str:

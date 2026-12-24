@@ -13,7 +13,7 @@ import re
 from typing import Any
 
 from playwright.sync_api import Page
-from test_p7_ui import _sign_in, page, stub  # noqa: F401
+from test_p7_ui import _open_record, _sign_in, page, stub  # noqa: F401
 
 CHECKS = r"""
 () => {
@@ -45,6 +45,8 @@ CHECKS = r"""
   };
   for (const e of q("a[href], button, input:not([type=hidden]), select, textarea, img")) {
     if (e.offsetParent === null && e.tagName !== "IMG") continue;
+    // An image marked decorative inside a control that is itself named.
+    if (e.tagName === "IMG" && e.getAttribute("alt") === "" && e.closest("button") && name(e.closest("button"))) continue;
     if (!name(e)) out.push("no accessible name: <" + e.tagName.toLowerCase() + "> " + (e.className || e.id || ""));
   }
   for (const i of q("img")) if (!i.hasAttribute("alt")) out.push("img without alt attribute");
@@ -81,23 +83,31 @@ def test_every_page_passes_the_structural_and_contrast_checks(
     _, base = stub
     problems: list[str] = []
     pg.goto(f"{base}/ui/")
-    pg.get_by_label("Admin token").wait_for()
+    pg.get_by_label("Sign-in token").wait_for()
     problems += _audit(pg, "sign-in")
     _sign_in(pg, base)
-    problems += _audit(pg, "audit list")
-    pg.get_by_role("link", name=re.compile("sc-4ca176")).click()
-    pg.get_by_role("heading", name="Audit of scenario sc-4ca176").wait_for()
+    problems += _audit(pg, "start page")
+    pg.get_by_role("link", name=re.compile("Late fee")).click()
+    pg.locator(".thumb .mark").first.wait_for()
+    problems += _audit(pg, "result")
+    pg.locator("button.thumb").last.click()
+    pg.get_by_role("dialog").get_by_role("img").wait_for()
+    problems += _audit(pg, "page picture")
+    pg.keyboard.press("Escape")
+    pg.get_by_role("link", name="Technical record and review").click()
+    pg.get_by_role("heading", name="Technical record").wait_for()
     problems += _audit(pg, "report")
     pg.get_by_role("button", name=re.compile("Open evidence and review")).click()
     pg.locator("#drawer img").wait_for()
     problems += _audit(pg, "evidence drawer")
     pg.keyboard.press("Escape")
-    pg.get_by_role("link", name="Run a PatternLab audit").first.click()
-    pg.get_by_label("Scenario").wait_for()
-    problems += _audit(pg, "new audit")
-    pg.get_by_role("link", name="Evaluation").first.click()
-    pg.get_by_role("heading", name=re.compile("Evaluation")).first.wait_for()
-    problems += _audit(pg, "evaluation")
+    pg.get_by_role("link", name="Past checks").click()
+    pg.get_by_role("heading", name="Past checks").wait_for()
+    problems += _audit(pg, "past checks")
+    pg.get_by_role("link", name="How accurate is it?").click()
+    pg.get_by_role("heading", name="On real shops").wait_for()
+    pg.get_by_text("Full test results").click()
+    problems += _audit(pg, "accuracy")
     assert not problems, "\n".join(problems)
 
 
@@ -106,8 +116,7 @@ def test_keyboard_can_reach_every_control_and_focus_is_visible(
     pg, _ = page
     _, base = stub
     _sign_in(pg, base)
-    pg.get_by_role("link", name=re.compile("sc-4ca176")).click()
-    pg.get_by_role("heading", name="Audit of scenario sc-4ca176").wait_for()
+    _open_record(pg)
     expected = pg.evaluate(
         "[...document.querySelectorAll('a[href], button:not([disabled]), input, select, textarea')]"
         ".filter(e => e.offsetParent !== null).length")
@@ -128,8 +137,7 @@ def test_drawer_moves_focus_in_and_returns_it_on_escape(
     pg, _ = page
     _, base = stub
     _sign_in(pg, base)
-    pg.get_by_role("link", name=re.compile("sc-4ca176")).click()
-    pg.get_by_role("heading", name="Audit of scenario sc-4ca176").wait_for()
+    _open_record(pg)
     opener = pg.get_by_role("button", name=re.compile("Open evidence and review"))
     opener.focus()
     opener.press("Enter")

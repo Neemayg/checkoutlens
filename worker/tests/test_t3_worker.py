@@ -609,3 +609,31 @@ def test_rel07_a_retry_waits_before_it_runs_again(
         assert nb is True
     finally:
         _stop(w)
+
+
+def test_price_history_is_fetched_for_every_product_page_opened() -> None:
+    """The discount check needs the history of the discounted product, which the demo journey
+    looks at but does not buy. Asking only for the bought item silently disabled the check."""
+    from checkoutlens_worker.history import viewed_skus
+    from checkoutlens_worker.patternlab_journeys import DEV_SCENARIOS, PDP_SKUS, journey_for
+    journey = journey_for(DEV_SCENARIOS[0])
+    assert viewed_skus(journey) == list(PDP_SKUS)
+    assert len(journey.intended_items) < len(PDP_SKUS)
+
+
+def test_progress_is_shown_only_for_the_attempt_that_is_running(
+        conn: psycopg.Connection[Any], target: str) -> None:
+    run_id = _enqueue(conn, "pl-basic-checkout")
+    job = queue.claim(conn, "w1")
+    assert job is not None and job.run_id == run_id
+    def shown() -> Any:
+        return _one(conn, "SELECT progress FROM audit_runs WHERE id = %s", run_id)[0]
+
+    queue.set_progress(conn, job, {"device": "desktop_1366", "stage": "cart"})
+    assert shown() == {"device": "desktop_1366", "stage": "cart"}
+    older = queue.Job(job.id, job.run_id, job.target_id, job.attempt - 1, job.max_attempts)
+    queue.set_progress(conn, older, {"device": "mobile_390", "stage": "pdp"})
+    assert shown() == {"device": "desktop_1366", "stage": "cart"}
+    queue.fail(conn, job, "w1", "infrastructure error", retryable=False)
+    queue.set_progress(conn, job, {"device": "mobile_390", "stage": "pdp"})
+    assert shown() == {"device": "desktop_1366", "stage": "cart"}

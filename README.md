@@ -4,7 +4,17 @@ CheckoutLens drives a browser through a scripted online checkout, stopping at th
 
 > Technical observations and evidence only. Not legal advice. Not an audit certificate or a determination of regulatory compliance. A finding says "pattern observed — needs review". It never says that a company broke the law.
 
-**Status:** core build complete for PatternLab (the bundled demo store). Third-party targets are **disabled** and stay disabled until the owner approves them. Nothing is deployed. See `docs/scope-and-ethics.md` for what this project will and will not do.
+**Status:** works on PatternLab, the bundled set of demo shops. Checking a real order is planned, not built (`docs/real-orders-rules.md`). Third-party sites are **disabled**, and nothing is deployed. See `docs/scope-and-ethics.md` for what this project will and will not do.
+
+## What you see
+1. **Check a shop.** Pick a demo shop and press one button. You can follow the check page by page while it runs.
+2. **The result.** One sentence, such as "₹49 of your ₹288 bill was added along the way", then the bill with the late charge marked, where each line first appeared, and whether it adds up.
+3. **The proof.** A picture of every page, with the charge marked on it. Names and addresses are blacked out.
+4. **How accurate is it?** The recorded test results in plain words, including what has not been measured.
+
+![A result: ₹49 of a ₹288 bill was added along the way, with the late handling fee marked](docs/images/result.png)
+
+The shop in the picture is fictional. A technical record sits behind each result, for reviewers.
 
 ## What it checks
 

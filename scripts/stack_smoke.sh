@@ -93,6 +93,21 @@ for f in observed:
     assert f["evidence"], f'finding without evidence: {f["pattern"]}'
 print(f'PASS report: {len(observed)} observed finding(s), evidence on each, 0 guard events')
 PY
+echo "== the shopper's result page has its story and a page picture =="
+curl -s -H "$AUTH" $API/v1/audits/$ID/story > /tmp/stack-story.json
+IMG=$(python3 - <<'PY'
+import json
+s = json.load(open("/tmp/stack-story.json"))
+assert "bill was added along the way" in s["headline"], s["headline"]
+view = s["views"]["desktop_1366"]
+assert view["bill"]["adds_up"] and any(r["note"] for r in view["bill"]["rows"])
+assert view["pages"][-1]["name"] == "Final bill" and view["pages"][-1]["marks"]
+print(view["pages"][-1]["image"])
+PY
+) || fail "story checks"
+[ "$(curl -s -o /dev/null -w '%{http_code} %{content_type}' -H "$AUTH" "$API$IMG")" = "200 image/png" ] || fail "page picture"
+echo "PASS the result story and its page picture"
+
 echo "== seed_demo.py against the live stack =="
 python3 scripts/seed_demo.py "$API" || fail "seed_demo.py failed"
 echo "PASS seed_demo.py ran real audits"

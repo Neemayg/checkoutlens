@@ -41,6 +41,7 @@ from checkoutlens_worker import queue
 from checkoutlens_worker.scenario_ids import SCENARIO_JOURNEY_ID
 
 from . import report as rpt
+from . import shop_names, story
 from .clientip import client_key, parse_trusted
 from .metrics import Metrics
 
@@ -66,6 +67,12 @@ UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'sel
           "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 
 ID = r"^[A-Za-z0-9_-]{1,64}$"
+
+
+def shop_titles() -> dict[str, str]:
+    """Scenario id -> plain name, for the demo shops an audit can be started on."""
+    from checkoutlens_worker.patternlab_journeys import DEV_SCENARIOS
+    return {s.id: shop_names.describe(s.patterns)["title"] for s in DEV_SCENARIOS}
 
 
 class AuditRequest(BaseModel):
@@ -263,13 +270,21 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                       (SELECT count(*) FROM findings f WHERE f.run_id = r.id
                          AND f.attempt = r.completed_attempt
                          AND f.payload->>'status' = 'observed') AS observed,
+                      (SELECT count(DISTINCT f.pattern) FROM findings f WHERE f.run_id = r.id
+                         AND f.attempt = r.completed_attempt
+                         AND f.payload->>'status' = 'observed') AS concerns,
+                      (SELECT count(DISTINCT f.pattern) FROM findings f WHERE f.run_id = r.id
+                         AND f.attempt = r.completed_attempt
+                         AND f.payload->>'status' = 'not_evaluated') AS unsure,
                       (SELECT count(*) FROM guard_events g WHERE g.run_id = r.id
                          AND g.attempt = r.completed_attempt) AS guard_events
                FROM audit_runs r ORDER BY r.created_at DESC LIMIT %s""", (limit,)).fetchall()
+        titles = shop_titles()
         for r in rows:
             r["created_at"] = rpt.iso(r["created_at"])
             r["finished_at"] = rpt.iso(r["finished_at"])
             r["devices"] = list(r["devices"])
+            r["title"] = titles.get(r["scenario_id"] or "")
         return {"audits": rows, "disclaimer": DISCLAIMER}
 
     def _report(conn: psycopg.Connection[Any], audit_id: str) -> dict[str, Any]:
@@ -303,27 +318,60 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         r = _report(conn, audit_id)
         return {"audit_id": r["audit_id"], **r["guard_events"]}
 
-    @app.get("/v1/evidence/{evidence_id}", dependencies=guarded)
-    def evidence(evidence_id: int, conn: Conn) -> Response:
-        row = conn.cursor(row_factory=dict_row).execute(
-            """SELECT e.sha256, e.artefact_path, a.sha256 AS art_sha256, a.expires_at
-               FROM evidence e JOIN artefacts a ON a.path = e.artefact_path
-               WHERE e.id = %s AND e.kind = 'screenshot_crop'""", (evidence_id,)).fetchone()
+    def picture(row: dict[str, Any] | None, *hashes: str) -> Response:
+        """A stored PNG, served only while it is unexpired and still matches its hashes."""
         if row is None:
             raise HTTPException(404, "evidence image not found")
         if row["expires_at"] <= datetime.now(UTC):
             raise HTTPException(410, "evidence image has expired")
-        path = (root / row["artefact_path"]).resolve()
+        path = (root / row["path"]).resolve()
         if not path.is_relative_to(root) or not path.is_file():
             raise HTTPException(404, "evidence image not found")
         data = path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
-        if not (hmac.compare_digest(digest, row["sha256"])
-                and hmac.compare_digest(digest, row["art_sha256"])):
+        if not all(hmac.compare_digest(digest, row[h]) for h in hashes):
             raise HTTPException(409, "evidence image failed its integrity check")
         return Response(data, media_type="image/png",
                         headers={"X-Evidence-SHA256": digest,
                                  "Content-Disposition": "inline"})
+
+    @app.get("/v1/evidence/{evidence_id}", dependencies=guarded)
+    def evidence(evidence_id: int, conn: Conn) -> Response:
+        row = conn.cursor(row_factory=dict_row).execute(
+            """SELECT e.sha256, a.path, a.sha256 AS art_sha256, a.expires_at
+               FROM evidence e JOIN artefacts a ON a.path = e.artefact_path
+               WHERE e.id = %s AND e.kind = 'screenshot_crop'""", (evidence_id,)).fetchone()
+        return picture(row, "sha256", "art_sha256")
+
+    @app.get("/v1/pages/{picture_id}", dependencies=guarded)
+    def page_picture(picture_id: int, conn: Conn) -> Response:
+        """A whole-page screenshot. Personal fields were blacked out when it was taken."""
+        row = conn.cursor(row_factory=dict_row).execute(
+            """SELECT path, sha256, expires_at FROM artefacts
+               WHERE id = %s AND kind = 'screenshot'""", (picture_id,)).fetchone()
+        return picture(row, "sha256")
+
+    @app.get("/v1/audits/{audit_id}/story", dependencies=guarded)
+    def audit_story(audit_id: str, conn: Conn) -> dict[str, Any]:
+        """The same audit in a shopper's words. It passes the report's checks first."""
+        r = _report(conn, audit_id)
+        cur = conn.cursor(row_factory=dict_row)
+        steps = cur.execute(
+            """SELECT device, idx, op, stage, redacted_url AS url, record AS snapshot
+               FROM audit_steps WHERE run_id = %s AND attempt = %s ORDER BY device, idx""",
+            (r["audit_id"], r["attempt"])).fetchall()
+        images = {str(a["path"]): int(a["id"]) for a in cur.execute(
+            """SELECT id, path FROM artefacts WHERE run_id = %s AND attempt = %s
+               AND kind = 'screenshot' AND expires_at > now()""",
+            (r["audit_id"], r["attempt"])).fetchall()}
+        prog = cur.execute("SELECT progress FROM audit_runs WHERE id = %s",
+                           (r["audit_id"],)).fetchone()
+        sid = r["scenario"]["id"] if r["scenario"] else None
+        out = story.tell(r, steps, images, shop_titles().get(sid or ""),
+                         prog["progress"] if prog and r["status"] == "running" else None)
+        if rpt.wording_problems(story.authored(out)):
+            raise HTTPException(500, "report failed its wording and evidence checks")
+        return out
 
     @app.get("/v1/targets", dependencies=guarded)
     def targets(conn: Conn) -> dict[str, Any]:
@@ -338,7 +386,10 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         # Dev scenarios only (load_scenarios' default never returns held-out ones).
         from checkoutlens_worker.patternlab_journeys import DEV_SCENARIOS
         return {"scenarios": [
-            {"id": s.id, "name": s.name, "family": s.family, "patterns": dict(s.patterns)}
+            {"id": s.id, "name": s.name, "family": s.family, "patterns": dict(s.patterns),
+             **shop_names.describe(s.patterns),
+             "featured": (shop_names.FEATURED.index(s.name)
+                          if s.name in shop_names.FEATURED else None)}
             for s in DEV_SCENARIOS]}
 
     @app.get("/v1/evaluations", dependencies=guarded)

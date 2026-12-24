@@ -209,6 +209,11 @@ def _authored(report: dict[str, Any]) -> list[str]:
     return out
 
 
+def wording_problems(texts: list[str]) -> list[str]:
+    """Banned words in our own sentences; page text quoted inside them is ignored."""
+    return [m.group(0) for t in texts if (m := WORD_RE.search(QUOTED_RE.sub("…", t)))]
+
+
 def problems(report: dict[str, Any]) -> list[str]:
     """Reasons this report must not be served. Empty means it may be served."""
     out = []

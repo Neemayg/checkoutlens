@@ -1,4 +1,5 @@
-// CheckoutLens dashboard (Phase 7). No dependencies, no build step.
+// CheckoutLens. No dependencies, no build step.
+// Screens: check a shop, a check's result, past checks, accuracy, and the technical record.
 // Security rules kept here:
 // - every value from the API is put on the page as text (textContent), never as HTML;
 // - the admin token lives in this tab's sessionStorage only and is sent as a Bearer header;
@@ -21,8 +22,8 @@ const DECISIONS = [
   ["needs_more_evidence", "Needs more evidence"],
 ];
 const DECISION_NAMES = Object.fromEntries(DECISIONS);
-const DEVICE_NAMES = { desktop_1366: "Desktop (1366 px)", mobile_390: "Mobile (390 px)" };
-const POLL_MS = 3000;
+const DEVICE_NAMES = { desktop_1366: "Computer", mobile_390: "Phone" };
+const POLL_MS = 1500;
 
 const main = document.getElementById("main");
 const drawer = document.getElementById("drawer");
@@ -52,8 +53,9 @@ function h(tag, attrs, ...children) {
 const present = (nodes) => nodes.flat(Infinity).filter((n) => n !== null && n !== undefined && n !== false && n !== 0);
 
 function show(...nodes) {
+  releasePictures();
   main.replaceChildren(...present(nodes));
-  main.focus();
+  main.focus({ preventScroll: true });
 }
 
 function toast(text) {
@@ -69,6 +71,8 @@ function when(iso) {
   return isNaN(d) ? iso : d.toLocaleString();
 }
 
+const day = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+
 const rupees = (paise) => `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const patternName = (p) => PATTERN_NAMES[p] || p;
 
@@ -83,7 +87,7 @@ const GUARD_NOTES = {
 function failureNote(r) {
   if (r.status !== "failed" && r.status !== "partial") return null;
   const why = String(r.failure_reason || "");
-  let reason = "the reason was not recorded";
+  let reason = "of something that was not recorded";
   const g = why.match(/guard: (\w+)/);
   if (g) reason = `the safety guard stopped it: ${GUARD_NOTES[g[1]] || g[1]}`;
   else if (why.includes("captcha")) reason = "the page showed a CAPTCHA, which automated audits never attempt";
@@ -91,11 +95,11 @@ function failureNote(r) {
   else if (why.includes("timeout") || why.includes("Timeout")) reason = "it took longer than the time allowed";
   else if (why.includes("access_denied")) reason = "this target is not enabled for automated audits";
   else if (why.includes("scenario not available")) reason = "that scenario is not available";
-  else if (why) reason = "an error stopped it (see the status line above)";
-  return h("section", { class: "panel", role: "status", "aria-labelledby": "h-fail" },
-    h("h2", { id: "h-fail" }, r.status === "partial" ? "This audit did not finish on every device" : "This audit did not finish"),
+  else if (why) reason = "of an error on our side";
+  return h("section", { class: "part", role: "status", "aria-labelledby": "h-fail" },
+    h("h2", { id: "h-fail" }, r.status === "partial" ? "One screen size did not finish" : "Why it stopped"),
     h("p", {}, `It stopped early because ${reason}.`),
-    h("p", { class: "small" }, "A device that did not finish has no findings, because its pages were not all seen. The pages that were captured are listed under “What was captured”. Starting a new audit is safe; nothing was submitted."));
+    h("p", { class: "small" }, "Nothing was ordered or submitted. You can safely check the shop again."));
 }
 const stageName = (s) => STAGE_NAMES[s] || s || "—";
 const deviceName = (d) => DEVICE_NAMES[d] || d;
@@ -114,7 +118,7 @@ async function api(path, { method = "GET", body, headers = {}, raw = false, sign
   });
   if (res.status === 401) {
     sessionStorage.removeItem(TOKEN_KEY);
-    if (!signingIn) renderSignIn("Your session ended. Enter the admin token again.");
+    if (!signingIn) renderSignIn("You were signed out. Paste your token again.");
     throw new ApiError(401, "not signed in");
   }
   if (!res.ok) {
@@ -129,7 +133,7 @@ async function api(path, { method = "GET", body, headers = {}, raw = false, sign
 }
 
 function errorPanel(err) {
-  return h("div", { class: "panel" }, h("p", { class: "error" }, explainError(err)));
+  return h("p", { class: "error", role: "alert" }, explainError(err));
 }
 
 function explainError(err) {
@@ -149,18 +153,17 @@ function explainError(err) {
 function renderSignIn(message) {
   stopPolling();
   closeDrawer();
-  document.getElementById("sign-out").hidden = true;
+  document.getElementById("nav").hidden = true;
   const input = h("input", { id: "token", type: "password", autocomplete: "off", required: true,
                              minlength: 32, spellcheck: "false" });
   const err = h("p", { class: "error", role: "alert" }, message || "");
   const form = h("form", {
-    class: "panel form-row",
+    class: "sign-in",
     onsubmit: async (e) => {
       e.preventDefault();
       sessionStorage.setItem(TOKEN_KEY, input.value.trim());
       try {
         await api("/v1/audits?limit=1", { signingIn: true });
-        document.getElementById("sign-out").hidden = false;
         route();
       } catch (ex) {
         if (!(ex instanceof ApiError && ex.status === 401)) err.textContent = explainError(ex);
@@ -169,87 +172,121 @@ function renderSignIn(message) {
     },
   },
     h("h1", {}, "Sign in"),
-    h("p", { class: "lede" }, "Enter the admin token set in CL_ADMIN_TOKEN. It stays in this browser tab only."),
-    h("label", { for: "token" }, "Admin token"), input,
+    h("p", { class: "lede" }, "Paste your sign-in token. To see it, run this in the project folder: bash scripts/demo.sh token"),
+    h("label", { for: "token" }, "Sign-in token"), input,
+    h("p", { class: "small" }, "It stays in this browser tab and is forgotten when you close it."),
     h("div", {}, h("button", { type: "submit" }, "Sign in")), err);
   show(form);
   input.focus();
 }
 
-// ---------- audit list ----------
+// ---------- pictures ----------
 
-async function renderAudits() {
-  show(h("p", { class: "small" }, "Loading audits…"));
-  let data;
-  try { data = await api("/v1/audits?limit=100"); } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
-  setDisclaimer(data.disclaimer);
-  const rows = data.audits.map((a) => h("tr", {},
-    h("td", {}, h("a", { href: `#/audit/${a.audit_id}` }, a.scenario_id || a.journey_id)),
-    h("td", {}, a.target_id),
-    h("td", { class: "hide-sm" }, a.devices.map(deviceName).join(", ")),
-    h("td", {}, h("span", { class: `status status-${a.status}` }, a.status)),
-    h("td", {}, String(a.observed)),
-    h("td", { class: "hide-sm" }, String(a.guard_events)),
-    h("td", { class: "hide-sm" }, when(a.created_at))));
-  const table = rows.length
-    ? h("table", {},
-        h("thead", {}, h("tr", {},
-          h("th", { scope: "col" }, "Scenario"), h("th", { scope: "col" }, "Target"),
-          h("th", { scope: "col", class: "hide-sm" }, "Devices"), h("th", { scope: "col" }, "Status"),
-          h("th", { scope: "col" }, "Observed"), h("th", { scope: "col", class: "hide-sm" }, "Guard events"),
-          h("th", { scope: "col", class: "hide-sm" }, "Started"))),
-        h("tbody", {}, rows))
-    : h("p", { class: "empty" }, "No audits yet. ", h("a", { href: "#/new" }, "Run a PatternLab audit"), " to see one here.");
-  show(h("h1", {}, "Audits"),
-       h("p", { class: "lede" }, "Each audit drives a scripted checkout up to the order summary and records what it saw. Nothing is ordered or paid."),
-       h("div", { class: "panel" }, table));
-  if (data.audits.some((a) => a.status === "queued" || a.status === "running")) {
-    pollTimer = setTimeout(route, POLL_MS);
-  }
+let pictureUrls = [];
+
+function releasePictures() {
+  for (const u of pictureUrls) URL.revokeObjectURL(u);
+  pictureUrls = [];
 }
 
-// ---------- start a PatternLab audit ----------
+// A page picture with the places a finding points at marked, like a highlighter on a bill.
+async function picture(page, alt) {
+  const res = await api(page.image, { raw: true });
+  const url = URL.createObjectURL(await res.blob());
+  pictureUrls.push(url);
+  const img = h("img", { src: url, alt });
+  await img.decode();
+  const w = img.naturalWidth / page.dpr, ht = img.naturalHeight / page.dpr;
+  const marks = page.marks.map(([x, y, bw, bh]) => {
+    const m = h("span", { class: "mark" });
+    m.style.left = `${(x / w) * 100}%`;
+    m.style.top = `${(y / ht) * 100}%`;
+    m.style.width = `${(bw / w) * 100}%`;
+    m.style.height = `${(bh / ht) * 100}%`;
+    return m;
+  });
+  const box = h("span", { class: `shot${w > 700 ? " shot-wide" : ""}` }, img, marks);
+  // Start at the first mark, so what matters is in view without scrolling.
+  box.dataset.focus = page.marks.length ? String(Math.min(...page.marks.map((m) => m[1])) / ht) : "0";
+  return box;
+}
 
-async function renderNew() {
-  show(h("p", { class: "small" }, "Loading PatternLab scenarios…"));
-  let targets, scenarios;
-  try {
-    [targets, scenarios] = await Promise.all([api("/v1/targets"), api("/v1/patternlab/scenarios")]);
-  } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
-  const usable = targets.targets.filter((t) => t.can_audit);
-  if (!usable.length) {
-    show(h("h1", {}, "Run a PatternLab audit"),
-         h("div", { class: "panel" }, h("p", {}, "No PatternLab target is enabled. Add and enable one in the database, then come back.")));
-    return;
+async function openViewer(pages, index, opener) {
+  const viewer = document.getElementById("viewer");
+  const page = pages[index];
+  const step = (d) => h("button", {
+    type: "button", class: "secondary", "aria-disabled": pages[index + d] ? null : "true",
+    onclick: () => { if (pages[index + d]) openViewer(pages, index + d, opener); },
+  }, d < 0 ? "Previous page" : "Next page");
+  const body = h("div", { class: "viewer-body", tabindex: "0", role: "region", "aria-label": "Page picture" });
+  viewer.replaceChildren(
+    h("div", { class: "viewer-head" },
+      h("h2", { id: "viewer-title" }, page.name, page.price && h("span", { class: "muted" }, ` ${page.price}`)),
+      h("div", { class: "viewer-actions" }, step(-1), step(1),
+        h("button", { type: "button", onclick: () => viewer.close() }, "Close"))),
+    body);
+  if (!viewer.open) {
+    viewer.showModal();
+    viewer.onclose = () => { viewer.replaceChildren(); if (opener.isConnected) opener.focus(); };
   }
-  const target = h("select", { id: "target", required: true },
-    usable.map((t) => h("option", { value: t.id }, `${t.name} (${t.id})`)));
-  const summary = (s) => {
-    const on = Object.entries(s.patterns).filter(([, v]) => v !== "off")
-      .map(([p, v]) => `${patternName(p)}${v === "on" ? "" : ` (${v})`}`);
-    return on.length ? on.join(", ") : "clean store";
-  };
-  const scenario = h("select", { id: "scenario", required: true },
-    scenarios.scenarios.map((s) => h("option", { value: s.id }, `${s.name} — ${summary(s)}`)));
-  const devices = Object.keys(DEVICE_NAMES).map((d) =>
-    h("label", { class: "check" }, h("input", { type: "checkbox", name: "device", value: d, checked: true }), deviceName(d)));
+  try {
+    const box = await picture(page, `${page.name} as the shopper saw it`);
+    body.replaceChildren(box);
+    body.scrollTop = Math.max(0, Number(box.dataset.focus) * box.clientHeight - 120);
+  } catch (e) { body.replaceChildren(errorPanel(e)); }
+}
+
+// ---------- check a shop (home) ----------
+
+function outcome(a) {
+  if (a.status === "queued") return "Waiting to start";
+  if (a.status === "running") return "Checking now";
+  if (a.status === "failed") return "Couldn't finish";
+  const n = a.concerns ?? a.observed;
+  const text = n ? `${n} ${n === 1 ? "thing" : "things"} to look at` : a.unsure ? "Couldn't check everything" : "Nothing unexpected";
+  return a.status === "partial" ? `${text}, not every screen finished` : text;
+}
+
+function checkList(audits) {
+  return h("ul", { class: "checks" }, audits.map((a) => h("li", {},
+    h("a", { href: `#/audit/${a.audit_id}` }, a.title || a.scenario_id || a.journey_id),
+    h("span", { class: a.status === "succeeded" && (a.concerns ?? a.observed) ? "found" : "muted" }, outcome(a)),
+    h("span", { class: "muted when" }, when(a.created_at)))));
+}
+
+async function renderHome() {
+  show(h("p", { class: "muted" }, "Loading…"));
+  let targets, scenarios, past;
+  try {
+    [targets, scenarios, past] = await Promise.all(
+      [api("/v1/targets"), api("/v1/patternlab/scenarios"), api("/v1/audits?limit=5")]);
+  } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  setDisclaimer(past.disclaimer);
+  const target = targets.targets.find((t) => t.can_audit);
+  const all = scenarios.scenarios;
+  const featured = all.filter((s) => s.featured !== null && s.featured !== undefined)
+    .sort((a, b) => a.featured - b.featured);
+  const rest = all.filter((s) => !featured.includes(s));
   const err = h("p", { class: "error", role: "alert" });
-  const submit = h("button", { type: "submit" }, "Start audit");
+  const more = h("select", { id: "more" },
+    h("option", { value: "" }, "None, use the choice above"),
+    rest.map((s) => h("option", { value: s.id }, `${s.title} (${s.name})`)));
+  const submit = h("button", { type: "submit", class: "big" }, "Check this shop");
   const form = h("form", {
-    class: "panel form-row",
     onsubmit: async (e) => {
       e.preventDefault();
-      const chosen = [...form.querySelectorAll("input[name=device]:checked")].map((i) => i.value);
-      if (!chosen.length) { err.textContent = "Choose at least one device."; return; }
+      const scenario = more.value || new FormData(form).get("shop");
+      if (!scenario) { err.textContent = "Choose a shop first."; return; }
+      const devices = [...form.querySelectorAll("input[name=device]:checked")].map((i) => i.value);
+      if (!devices.length) { err.textContent = "Choose at least one screen size."; return; }
       submit.disabled = true;
       err.textContent = "";
       try {
         const r = await api("/v1/audits", {
           method: "POST",
           headers: { "Idempotency-Key": crypto.randomUUID().replaceAll("-", "") },
-          body: { target_id: target.value, scenario_id: scenario.value, devices: chosen },
+          body: { target_id: target.id, scenario_id: scenario, devices },
         });
-        toast("Audit queued");
         location.hash = `#/audit/${r.audit_id}`;
       } catch (ex) {
         if (ex.status !== 401) err.textContent = explainError(ex);
@@ -257,14 +294,168 @@ async function renderNew() {
       }
     },
   },
-    h("label", { for: "target" }, "Target"), target,
-    h("label", { for: "scenario" }, "Scenario"), scenario,
-    h("p", { class: "small" }, "Development scenarios only. Held-out scenarios are kept for evaluation and can't be run from here."),
-    h("fieldset", {}, h("legend", {}, "Devices"), devices),
-    h("div", {}, submit), err);
-  show(h("h1", {}, "Run a PatternLab audit"),
-       h("p", { class: "lede" }, "The worker opens PatternLab in a guarded browser, follows the checkout to the order summary and stops there."),
-       form);
+    h("fieldset", { class: "shops" }, h("legend", {}, "Pick a demo shop"),
+      featured.map((s, i) => h("label", {},
+        h("input", { type: "radio", name: "shop", value: s.id, checked: i === 0 }), h("span", {}, s.title)))),
+    h("details", { class: "more" }, h("summary", {}, "More choices"),
+      rest.length && [h("label", { for: "more" }, `Another demo shop (${rest.length})`), more],
+      h("fieldset", {}, h("legend", {}, "Screen sizes"),
+        Object.keys(DEVICE_NAMES).map((d) => h("label", { class: "check" },
+          h("input", { type: "checkbox", name: "device", value: d, checked: true }), deviceName(d))))),
+    submit, err);
+  show(
+    h("h1", {}, "See what a checkout adds to your bill"),
+    h("p", { class: "lede" }, "CheckoutLens shops the way you would and stops before paying. Then it marks every charge that wasn't there when you started."),
+    h("div", { class: "home" },
+      h("section", { "aria-label": "Start a check" },
+        target ? form : h("p", {}, "The demo shop isn't switched on. Run bash scripts/demo.sh in the project folder, then reload.")),
+      h("section", { "aria-labelledby": "h-recent" },
+        h("h2", { id: "h-recent" }, "Recent checks"),
+        past.audits.length
+          ? [checkList(past.audits), h("p", {}, h("a", { href: "#/checks" }, "See all past checks"))]
+          : h("p", { class: "muted" }, "Your checks will be listed here."),
+        h("h2", {}, "What about real shops?"),
+        h("p", {}, "Not yet. For now it only checks demo shops we built, where we know exactly what was planted. Checking your own order on a real shop is the next step."))));
+}
+
+async function renderChecks() {
+  show(h("p", { class: "muted" }, "Loading…"));
+  let data;
+  try { data = await api("/v1/audits?limit=100"); } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  setDisclaimer(data.disclaimer);
+  show(h("h1", {}, "Past checks"),
+       data.audits.length ? checkList(data.audits)
+         : h("p", {}, "No checks yet. ", h("a", { href: "#/" }, "Check a shop"), " to see one here."));
+  if (data.audits.some((a) => a.status === "queued" || a.status === "running")) pollTimer = setTimeout(route, 5000);
+}
+
+// ---------- a check's result ----------
+
+const RUN_STAGES = [["pdp", "Product page"], ["cart", "Cart"], ["checkout_address", "Address page"],
+                    ["checkout_summary", "Final bill"], ["checking", "Looking for surprises"]];
+let shownProgress = "";
+
+// What the worker is doing now. Stages come from the run itself, not from a timer.
+function runningView(s) {
+  const at = s.progress;
+  const devices = s.devices || Object.keys(DEVICE_NAMES);
+  const nowDevice = at ? devices.indexOf(at.device) : -1;
+  const nowStage = at ? (at.stage === "account" ? 3.5 : RUN_STAGES.findIndex(([k]) => k === at.stage)) : -1;
+  return [
+    h("h1", {}, s.headline),
+    h("p", { class: "lede" }, s.title ? `Demo shop: ${s.title}. ` : "", "This usually takes under a minute. Nothing is ordered or paid."),
+    h("p", { role: "status" }, !at ? (s.status === "queued" ? "Waiting for its turn." : "Opening the shop.")
+      : `On the ${deviceName(at.device).toLowerCase()} screen: ${at.stage === "account" ? "trying to cancel a plan" : (RUN_STAGES[Math.floor(nowStage)] || ["", "working"])[1].toLowerCase()}.`),
+    h("div", { class: "runs" }, devices.map((d, di) => h("section", { "aria-label": `${deviceName(d)} screen` },
+      h("h2", {}, deviceName(d)),
+      h("ol", { class: "steps" }, RUN_STAGES.map(([, name], i) => {
+        const state = di < nowDevice || (di === nowDevice && i < nowStage) ? "done"
+          : di === nowDevice && i === Math.floor(nowStage) ? "now" : "todo";
+        return h("li", { class: `step-${state}` }, name,
+          h("span", { class: "sr" }, state === "done" ? ", done" : state === "now" ? ", happening now" : ", still to come"));
+      }))))),
+  ];
+}
+
+function billTable(b) {
+  const folded = b.rows.some((r) => r.folded_away);
+  return [h("table", { class: "bill" },
+    h("caption", { class: "sr" }, "The final bill, line by line"),
+    h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Your bill"), h("th", { scope: "col" }, "First shown"),
+      h("th", { scope: "col", class: "num" }, "Amount"))),
+    h("tbody", {}, b.rows.map((r) => h("tr", {},
+      h("td", {}, h("span", { class: r.note && "marked" }, r.label), r.note && h("span", { class: "why" }, r.note),
+        r.included && h("span", { class: "why" }, "Already inside the price")),
+      h("td", {}, r.first_shown), h("td", { class: "num" }, h("span", { class: r.note && "marked" }, r.amount))))),
+    h("tfoot", {}, h("tr", {}, h("th", { scope: "row" }, "Total"),
+      h("td", {}, b.adds_up ? "Adds up correctly" : `Lines and total differ by ${b.gap}`), h("td", { class: "num" }, b.total)))),
+    folded && h("p", { class: "small" }, "Some lines were folded away on the page until opened.")];
+}
+
+function pageStrip(view) {
+  const pages = view.pages;
+  return h("ol", { class: "strip" }, pages.map((p, i) => {
+    const frame = h("span", { class: "frame" }, h("span", { class: "muted" }, p.image ? "Loading picture…" : "Picture deleted after 30 days"));
+    const caption = [h("span", { class: "strip-name" }, p.name), p.price && h("span", { class: "strip-price" }, p.price)];
+    const el = p.image
+      ? h("button", { type: "button", class: "thumb", onclick: () => openViewer(pages.filter((x) => x.image), pages.filter((x) => x.image).indexOf(p), el) }, frame, caption,
+          h("span", { class: "sr" }, ", open a larger picture"))
+      : h("span", { class: "thumb" }, frame, caption);
+    if (p.image) {
+      picture(p, "").then((box) => {
+        if (!frame.isConnected) return;
+        frame.replaceChildren(box);
+        frame.scrollTop = Math.max(0, Number(box.dataset.focus) * box.clientHeight - 60);
+      }).catch(() => frame.replaceChildren(h("span", { class: "muted" }, "Picture not available")));
+    }
+    return h("li", {}, el);
+  }));
+}
+
+function resultBody(s, device) {
+  const view = s.views[device];
+  if (!view) return null;
+  return [
+    h("section", { "aria-labelledby": "h-pages" },
+      h("h2", { id: "h-pages" }, "What it saw, page by page"), pageStrip(view)),
+    h("section", { "aria-labelledby": "h-bill" }, h("h2", { id: "h-bill" }, "The bill"),
+      view.bill ? billTable(view.bill)
+        : h("p", {}, "The bill couldn't be read as text, so no amounts are shown here. Open the last picture to read it yourself.")),
+  ];
+}
+
+function deviceSwitch(s, holder) {
+  const names = Object.keys(s.views);
+  if (names.length < 2) return null;
+  const buttons = names.map((d, i) => h("button", {
+    type: "button", class: "secondary", "aria-pressed": i === 0 ? "true" : "false",
+    onclick: () => {
+      for (const b of buttons) b.setAttribute("aria-pressed", String(b === buttons[i]));
+      holder.replaceChildren(...present([resultBody(s, d)]));
+    },
+  }, deviceName(d)));
+  return h("div", { class: "switch", role: "group", "aria-label": "Screen size" }, buttons);
+}
+
+async function renderAudit(id) {
+  let s;
+  if (!main.querySelector(".runs")) show(h("p", { class: "muted" }, "Loading…"));
+  try { s = await api(`/v1/audits/${encodeURIComponent(id)}/story`); }
+  catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  if (location.hash !== `#/audit/${id}`) return;
+  setDisclaimer(s.disclaimer);
+  if (s.status === "queued" || s.status === "running") {
+    const key = `${id}|${s.status}|${JSON.stringify(s.progress)}`;
+    if (key !== shownProgress || !main.querySelector(".runs")) {
+      const first = !main.querySelector(".runs");
+      if (first) show(runningView(s)); else main.replaceChildren(...present(runningView(s)));
+      shownProgress = key;
+    }
+    pollTimer = setTimeout(route, POLL_MS);
+    return;
+  }
+  const holder = h("div", {});
+  const first = "desktop_1366" in s.views ? "desktop_1366" : Object.keys(s.views)[0];
+  holder.replaceChildren(...present([first && resultBody(s, first)]));
+  show(
+    s.title && h("p", { class: "muted" }, `Demo shop: ${s.title}`),
+    h("h1", {}, s.headline),
+    s.subline && h("p", { class: "lede" }, s.subline),
+    failureNote(s),
+    s.concerns.length > 0 && h("section", { "aria-labelledby": "h-look" },
+      h("h2", { id: "h-look" }, "Worth a look before you pay"),
+      s.concerns.map((c) => h("article", { class: "concern" },
+        h("h3", {}, c.title), h("p", {}, c.what), h("p", {}, c.advice),
+        c.unsure && h("p", { class: "muted" }, "We're less sure about this one. It can also happen for ordinary reasons."),
+        c.devices.length === 1 && Object.keys(s.views).length > 1 && h("p", { class: "muted" }, `Seen on the ${deviceName(c.devices[0]).toLowerCase()} screen only.`)))),
+    deviceSwitch(s, holder), holder,
+    h("section", { "aria-labelledby": "h-also" },
+      h("h2", { id: "h-also" }, "What else was checked"),
+      s.clear.length > 0 && h("p", {}, `Nothing found: ${s.clear.map((c, i) => (i ? c.charAt(0).toLowerCase() + c.slice(1) : c)).join(", ")}.`),
+      s.unsure.length > 0 && [h("p", {}, "Couldn't be judged:"),
+        h("ul", {}, s.unsure.map((u) => h("li", {}, `${u.check}. ${u.why}`)))]),
+    h("p", { class: "after" }, h("a", { href: "#/" }, "Check another shop"), h("a", { href: `#/audit/${id}/record` }, "Technical record and review")),
+  );
 }
 
 // ---------- report ----------
@@ -327,11 +518,11 @@ function findingCard(f, report) {
         `Open evidence and review (${f.evidence.length})`)));
 }
 
-async function renderAudit(id) {
+async function renderRecord(id) {
   show(h("p", { class: "small" }, "Loading report…"));
   let r;
   try { r = await api(`/v1/audits/${encodeURIComponent(id)}/report`); }
-  catch (e) { if (e.status !== 401) show(h("p", {}, h("a", { href: "#/" }, "All audits")), errorPanel(e)); return; }
+  catch (e) { if (e.status !== 401) show(h("p", {}, h("a", { href: "#/checks" }, "Past checks")), errorPanel(e)); return; }
   setDisclaimer(r.disclaimer);
   const observed = r.findings.filter((f) => f.status === "observed");
   const notEval = r.findings.filter((f) => f.status !== "observed");
@@ -343,16 +534,16 @@ async function renderAudit(id) {
     }),
     r.summary.not_checked_patterns.map((p) => h("span", { class: "tag tag-ne" }, `${patternName(p)}: not checked yet`)));
   show(
-    h("p", {}, h("a", { href: "#/" }, "All audits")),
-    h("h1", {}, r.scenario ? `Audit of scenario ${r.scenario.id}` : `Audit ${r.audit_id}`),
+    h("p", {}, h("a", { href: `#/audit/${id}` }, "Back to the result")),
+    h("h1", {}, "Technical record"),
     h("p", { class: "lede" },
-      `${r.target.name}, `, h("span", { class: `status status-${r.status}` }, r.status),
+      `${r.target.name}${r.scenario ? `, scenario ${r.scenario.id}` : ""}, `, h("span", { class: `status status-${r.status}` }, r.status),
       r.failure_reason ? ` (${r.failure_reason})` : "", `, started ${when(r.created_at)}`),
     active && h("p", { class: "small", role: "status" }, "This audit is still running. The page refreshes until it finishes."),
     failureNote(r),
-    h("section", { class: "panel", "aria-labelledby": "h-cov" },
+    h("section", { class: "part", "aria-labelledby": "h-cov" },
       h("h2", { id: "h-cov", style: null }, "What was captured"), track(r)),
-    h("section", { class: "panel", "aria-labelledby": "h-pat" },
+    h("section", { class: "part", "aria-labelledby": "h-pat" },
       h("h2", { id: "h-pat" }, "Patterns"), patterns,
       r.summary.partial_devices_have_no_findings &&
         h("p", { class: "small" }, "A device that didn't finish has no findings; its pages weren't all seen.")),
@@ -360,14 +551,14 @@ async function renderAudit(id) {
       h("h2", { id: "h-find" }, `Findings (${observed.length} observed, ${r.summary.reviewed} reviewed)`),
       observed.length || notEval.length
         ? h("div", { class: "findings" }, observed.map((f) => findingCard(f, r)), notEval.map((f) => findingCard(f, r)))
-        : h("p", { class: "panel" }, active ? "Findings appear when the audit finishes." : "Nothing was observed for the patterns checked.")),
-    h("section", { class: "panel", "aria-labelledby": "h-guard" },
+        : h("p", { class: "part" }, active ? "Findings appear when the audit finishes." : "Nothing was observed for the patterns checked.")),
+    h("section", { class: "part", "aria-labelledby": "h-guard" },
       h("h2", { id: "h-guard" }, "Safety guard"), guardPanel(r.guard_events)),
   );
   if (active) pollTimer = setTimeout(route, POLL_MS);
 }
 
-// ---------- evaluation ----------
+// ---------- accuracy ----------
 
 const SPLIT_NAMES = {
   dev: "Development scenarios",
@@ -406,20 +597,52 @@ function evalTable(s) {
       h("td", {}, pct(m.not_evaluated_rate))))));
 }
 
-async function renderEvaluation() {
-  show(h("p", { class: "small" }, "Loading evaluation…"));
-  let data;
-  try { data = await api("/v1/evaluations"); } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
-  const sections = Object.entries(data.splits).map(([split, s]) => h("section", { class: "panel", "aria-labelledby": `h-${split}` },
-    h("h2", { id: `h-${split}` }, SPLIT_NAMES[split] || split),
-    h("p", { class: "small" }, SPLIT_NOTES[split] || ""),
-    s ? [h("p", { class: "small" }, `${s.scenarios} scenarios on ${s.devices.length} devices, detector ${s.detector_version}, run ${when(s.created_at)}.`),
-         evalTable(s),
-         s.errors.length ? h("p", {}, `${s.errors.length} case(s) scored wrong; see the stored results for details.`) : h("p", {}, "No case was scored wrong.")]
-      : h("p", {}, split === "real_world" ? "" : "No evaluation stored yet.")));
-  show(h("h1", {}, "Evaluation"),
-       h("p", { class: "lede" }, "How the detectors score against PatternLab's ground truth, one table per kind of data. They are never combined into one number, and none of them measures accuracy on real websites."),
-       sections);
+const PLAIN_CHECKS = {
+  drip_pricing: "Fees that show up late", basket_sneaking: "Extras added for you",
+  false_urgency: "Countdown timers", confirm_shaming: "Wording that pressures you",
+  false_discount: "Discount claims", forced_action: "Sign-ups you must accept",
+  subscription_trap: "Cancelling a plan", countdown: "Countdown timers",
+};
+
+function scoreTable(caption, unit, patterns) {
+  return h("table", {}, h("caption", { class: "sr" }, caption),
+    h("thead", {}, h("tr", {}, ["What it looks for", "Found", "False alarms"].map((c) => h("th", { scope: "col" }, c)))),
+    h("tbody", {}, Object.entries(patterns).map(([p, m]) => h("tr", {},
+      h("th", { scope: "row" }, PLAIN_CHECKS[p] || p),
+      h("td", {}, `${m.found} of ${m.positive}`),
+      h("td", {}, `${m.false_alarms} in ${m.negative} ${unit}`)))));
+}
+
+async function renderAccuracy() {
+  show(h("p", { class: "muted" }, "Loading…"));
+  let sum, data;
+  try {
+    [sum, data] = await Promise.all([fetch("accuracy.json").then((r) => { if (!r.ok) throw new Error("missing"); return r.json(); }), api("/v1/evaluations")]);
+  } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  const w = Object.values(sum.wording.patterns);
+  const found = w.reduce((n, m) => n + m.found, 0), of = w.reduce((n, m) => n + m.positive, 0);
+  const stored = Object.entries(data.splits).filter(([, s]) => s);
+  show(h("h1", {}, "How accurate is it?"),
+    h("p", { class: "lede" }, "Good on the demo shops, decent on real shop wording, and not yet measured on real shops."),
+    h("section", { "aria-labelledby": "h-word" },
+      h("h2", { id: "h-word" }, `On real shop wording, it found ${found} of ${of}`),
+      h("p", {}, "The fairest test we have. University researchers collected these sentences from real shops and labelled them. Nobody here read this half before testing. The shops are English-language, from 2018 and 2019."),
+      scoreTable("Results on real shop wording", "other sentences", sum.wording.patterns)),
+    h("section", { "aria-labelledby": "h-demo" },
+      h("h2", { id: "h-demo" }, `On our ${sum.demo.shops} demo shops, it found every trick`),
+      h("p", {}, "Expect this to look perfect. We built both the shops and the checks, so it only shows that nothing is broken."),
+      scoreTable("Results on demo shops", "shops", sum.demo.patterns)),
+    h("section", { "aria-labelledby": "h-real" },
+      h("h2", { id: "h-real" }, "On real shops, nobody knows yet"),
+      h("p", {}, "No real shop has been checked, so there is no number to give.")),
+    h("p", { class: "muted" }, `Last tested on ${day(sum.demo.date)}, version ${sum.demo.detector} of the checks.`),
+    stored.length > 0 && h("details", { class: "more" }, h("summary", {}, "Full test results"),
+      h("p", { class: "small" }, "One table per kind of data. They are never combined into one number."),
+      stored.map(([split, s]) => h("section", { class: "part wide", "aria-labelledby": `h-${split}` },
+        h("h2", { id: `h-${split}` }, SPLIT_NAMES[split] || split),
+        h("p", { class: "small" }, SPLIT_NOTES[split] || ""),
+        h("p", { class: "small" }, `${s.scenarios} scenarios on ${s.devices.length} devices, detector ${s.detector_version}, run ${when(s.created_at)}.`),
+        evalTable(s)))));
 }
 
 // ---------- evidence drawer ----------
@@ -547,14 +770,19 @@ function stopPolling() {
 function route() {
   stopPolling();
   if (!sessionStorage.getItem(TOKEN_KEY)) { renderSignIn(); return; }
-  document.getElementById("sign-out").hidden = false;
+  document.getElementById("nav").hidden = false;
   const hash = location.hash || "#/";
+  for (const a of document.querySelectorAll("#nav a")) {
+    if (a.getAttribute("href") === hash) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
   const m = hash.match(/^#\/audit\/([0-9a-fA-F-]{36})$/);
-  if (m) { if (drawer.hidden) renderAudit(m[1]); else pollTimer = setTimeout(route, POLL_MS); return; }
+  const rec = hash.match(/^#\/audit\/([0-9a-fA-F-]{36})\/record$/);
+  if (rec) { if (drawer.hidden) renderRecord(rec[1]); else pollTimer = setTimeout(route, POLL_MS); return; }
   closeDrawer();
-  if (hash === "#/new") renderNew();
-  else if (hash === "#/evaluation") renderEvaluation();
-  else renderAudits();
+  if (m) renderAudit(m[1]);
+  else if (hash === "#/checks") renderChecks();
+  else if (hash === "#/accuracy") renderAccuracy();
+  else renderHome();
 }
 
 document.getElementById("sign-out").addEventListener("click", () => {

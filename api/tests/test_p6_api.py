@@ -83,6 +83,22 @@ def seeded(tmp_path: Path) -> Iterator[dict[str, Any]]:
                                             redaction_version, expires_at)
                      VALUES (%s, 1, 'desktop_1366', 'crop', %s, %s, %s, 'r1',
                              now() + interval '1 day')""", (run_id, rel, sha, len(crop)))
+        # A whole-page picture and the page record it belongs to.
+        shot = f"{run_id}/a1/desktop_1366/step05.png"
+        (tmp_path / shot).write_bytes(crop)
+        page_id = c.execute(
+            """INSERT INTO artefacts (run_id, attempt, device, kind, path, sha256, bytes,
+                                      redaction_version, expires_at)
+               VALUES (%s, 1, 'desktop_1366', 'screenshot', %s, %s, %s, 'r1',
+                       now() + interval '1 day') RETURNING id""",
+            (run_id, shot, sha, len(crop))).fetchone()
+        rows = [("Pen × 1", "₹199"), ("Handling fee", "₹49"), ("Total payable", "₹248")]
+        dom = {"dpr": 1, "amounts": [
+            {"label": lab, "amount_text": amt, "row_text": f"{lab} {amt}", "visible": True,
+             "struck": False, "section": "Items", "box": [10, 100 + 20 * i, 200, 20]}
+            for i, (lab, amt) in enumerate(rows)]}
+        c.execute("UPDATE audit_steps SET record = %s WHERE run_id = %s AND idx = 5",
+                  (Jsonb({"screenshot": shot, "dom": dom}), run_id))
         crop_id = c.execute(
             """INSERT INTO evidence (run_id, attempt, finding_fingerprint, kind, artefact_path,
                                      sha256, redaction_version, payload)
@@ -99,7 +115,7 @@ def seeded(tmp_path: Path) -> Iterator[dict[str, Any]]:
                      VALUES (%s, 1, 'desktop_1366', 3, 'blocked_request',
                              'POST /api/order/place')""", (run_id,))
     yield {"run_id": run_id, "root": tmp_path, "rel": rel, "sha": sha, "crop": crop,
-           "crop_id": crop_id[0], "dom_id": dom_id[0]}
+           "crop_id": crop_id[0], "dom_id": dom_id[0], "page_id": page_id[0], "shot": shot}
 
 
 @pytest.fixture
@@ -112,6 +128,13 @@ def _sql(sql: str, *args: Any) -> None:
         c.execute(sql, args)  # type: ignore[arg-type]
 
 
+def _one_id(sql: str) -> int:
+    with psycopg.connect(DSN, autocommit=True) as c:
+        row = c.execute(sql).fetchone()  # type: ignore[arg-type]
+        assert row
+        return int(row[0])
+
+
 # ---------------- startup and auth ----------------
 
 def test_app_refuses_to_start_without_a_strong_token(tmp_path: Path) -> None:
@@ -122,9 +145,12 @@ def test_app_refuses_to_start_without_a_strong_token(tmp_path: Path) -> None:
         create_app("", tmp_path, TOKEN)
 
 
-def test_every_v1_route_needs_the_token(client: TestClient, seeded: dict[str, Any]) -> None:
+def test_every_v1_route_needs_the_token(seeded: dict[str, Any]) -> None:
+    # Room for every wrong attempt below; the limit itself has its own tests.
+    client = TestClient(create_app(DSN, seeded["root"], TOKEN, max_failed_auth=100))
     rid = seeded["run_id"]
     paths = ["/v1/audits", f"/v1/audits/{rid}", f"/v1/audits/{rid}/report",
+             f"/v1/audits/{rid}/story", f"/v1/pages/{seeded['page_id']}",
              f"/v1/audits/{rid}/guard-events", f"/v1/evidence/{seeded['crop_id']}"]
     for p in paths:
         assert client.get(p).status_code == 401, p
@@ -143,6 +169,7 @@ def test_routes_take_ids_not_urls(client: TestClient) -> None:
     assert {p for p, _ in routes} == {
         "/", "/healthz", "/readyz", "/metrics", "/v1/audits", "/v1/audits/{audit_id}",
         "/v1/audits/{audit_id}/report",
+        "/v1/audits/{audit_id}/story", "/v1/pages/{picture_id}",
         "/v1/audits/{audit_id}/guard-events", "/v1/evidence/{evidence_id}", "/v1/targets",
         "/v1/patternlab/scenarios", "/v1/findings/{finding_id}/reviews", "/v1/evaluations"}
     r = client.post("/v1/audits", headers={**AUTH, "Idempotency-Key": "k" * 16},
@@ -242,6 +269,69 @@ def test_only_crop_evidence_has_an_image(client: TestClient, seeded: dict[str, A
     assert client.get(f"/v1/evidence/{seeded['dom_id']}", headers=AUTH).status_code == 404
     assert client.get("/v1/evidence/999999", headers=AUTH).status_code == 404
     assert client.get("/v1/evidence/abc", headers=AUTH).status_code == 422
+
+
+# ---------------- the shopper's story and page pictures ----------------
+
+def test_story_tells_the_bill_in_plain_words(client: TestClient, seeded: dict[str, Any]) -> None:
+    _sql("""UPDATE findings SET payload = jsonb_set(payload, '{signal}', %s)""", Jsonb(
+        {"late_lines": [{"label": "Handling fee", "amount_paise": 4900, "disclosure": "none",
+                         "first_seen_stage": "checkout_summary"}]}))
+    s = client.get(f"/v1/audits/{seeded['run_id']}/story", headers=AUTH).json()
+    assert s["headline"] == "₹49 of your ₹248 bill was added along the way"
+    bill = s["views"]["desktop_1366"]["bill"]
+    assert bill["adds_up"] and [(r["label"], r["note"]) for r in bill["rows"]] == [
+        ("Pen × 1", None), ("Handling fee", "Not shown earlier")]
+    page = s["views"]["desktop_1366"]["pages"][-1]
+    assert page["name"] == "Final bill" and page["price"] == "₹248"
+    r = client.get(page["image"], headers=AUTH)
+    assert r.status_code == 200 and r.content == seeded["crop"]
+    assert s["disclaimer"] == DISCLAIMER and "source_screenshot" not in str(s)
+
+
+def test_story_obeys_the_same_wording_and_evidence_checks(client: TestClient,
+                                                          seeded: dict[str, Any]) -> None:
+    _sql("DELETE FROM evidence")
+    r = client.get(f"/v1/audits/{seeded['run_id']}/story", headers=AUTH)
+    assert r.status_code == 500 and "checks" in r.json()["detail"]
+    assert client.get("/v1/audits/nope/story", headers=AUTH).status_code == 404
+
+
+def test_page_pictures_are_refused_when_altered_expired_or_of_another_kind(
+        client: TestClient, seeded: dict[str, Any]) -> None:
+    url = f"/v1/pages/{seeded['page_id']}"
+    other = _one_id("SELECT id FROM artefacts WHERE kind = 'crop'")
+    assert client.get(f"/v1/pages/{other}", headers=AUTH).status_code == 404
+    (seeded["root"] / seeded["shot"]).write_bytes(b"changed")
+    assert client.get(url, headers=AUTH).status_code == 409
+    _sql("UPDATE artefacts SET path = '../../etc/hostname' WHERE id = %s", seeded["page_id"])
+    assert client.get(url, headers=AUTH).status_code == 404
+    _sql("UPDATE artefacts SET expires_at = now() - interval '1 day' WHERE id = %s",
+         seeded["page_id"])
+    assert client.get(url, headers=AUTH).status_code == 410
+
+
+def test_story_after_the_page_text_expired_says_so(client: TestClient,
+                                                   seeded: dict[str, Any]) -> None:
+    _sql("UPDATE audit_steps SET record = '{}'::jsonb")
+    s = client.get(f"/v1/audits/{seeded['run_id']}/story", headers=AUTH).json()
+    assert s["headline"] == "The page details of this check have been deleted"
+    assert s["views"] == {} and len(s["concerns"]) == 1
+
+
+def test_the_list_does_not_call_an_unreadable_check_clean(client: TestClient,
+                                                          seeded: dict[str, Any]) -> None:
+    _sql("""UPDATE findings SET payload = payload || '{"status": "not_evaluated"}'""")
+    a = client.get("/v1/audits", headers=AUTH).json()["audits"][0]
+    assert (a["concerns"], a["unsure"]) == (0, 1)
+
+
+def test_a_running_audit_reports_where_it_is(client: TestClient, seeded: dict[str, Any]) -> None:
+    _sql("""UPDATE audit_runs SET status = 'running', completed_attempt = NULL,
+            progress = '{"device": "desktop_1366", "stage": "cart"}'""")
+    s = client.get(f"/v1/audits/{seeded['run_id']}/story", headers=AUTH).json()
+    assert s["status"] == "running" and s["progress"]["stage"] == "cart"
+    assert s["views"] == {} and s["concerns"] == [] and s["clear"] == []
 
 
 def test_readyz_reports_the_database_and_hides_why(client: TestClient,

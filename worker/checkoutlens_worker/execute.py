@@ -27,7 +27,7 @@ from checkoutlens_runner.capture import ArtefactStore
 from checkoutlens_runner.journey import parse_journey
 from checkoutlens_runner.launch import launch_browser, new_context
 from checkoutlens_runner.runner import Target, run_device
-from checkoutlens_worker.history import patternlab_histories
+from checkoutlens_worker.history import patternlab_histories, viewed_skus
 
 EXIT_OK, EXIT_INFRA, EXIT_DENIED = 0, 3, 4
 CRASH_MARKERS = ("Target crashed", "has been closed", "TargetClosedError", "Browser closed")
@@ -76,6 +76,17 @@ def _browser_fetch(browser: Any) -> Callable[[str], str]:
     return fetch
 
 
+def _progress(out: Path, device: str, stage: str) -> None:
+    """Tell the worker where the run is. Two fixed names, never page content; losing one is
+    harmless, so a failure to write is ignored."""
+    tmp = out.with_name("progress.tmp")
+    try:
+        tmp.write_text(json.dumps({"device": device, "stage": stage}))
+        tmp.replace(out.with_name("progress.json"))
+    except OSError:
+        pass
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--spec", required=True, type=Path)
@@ -107,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     devices: list[dict[str, Any]] = []
     account_journey = parse_journey(spec["account_journey"]) if spec.get("account_journey") \
         else None
-    skus = [i.sku for i in journey.intended_items]
+    skus = viewed_skus(journey)
     try:
         with sync_playwright() as p:
             browser = launch_browser(p, spec.get("proxy_server") or None)
@@ -120,7 +131,9 @@ def main(argv: list[str] | None = None) -> int:
             for device in spec["devices"]:
                 store = ArtefactStore(root, spec["run_id"], spec["attempt"], device)
                 r = run_device(browser, journey, target, device, store=store,
-                               trace=bool(spec.get("trace")))
+                               trace=bool(spec.get("trace")),
+                               on_stage=lambda st, d=device: _progress(  # type: ignore[misc]
+                                   args.out, d, st))
                 if r.status == "failed" and any(m in r.failure_reason for m in CRASH_MARKERS):
                     print(f"browser crash on {device}: {r.failure_reason}", file=sys.stderr)
                     return EXIT_INFRA
@@ -131,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
                     # Subscription symmetry (PatternLab only): a second, fresh session walks
                     # the cancellation steps and stops before the final cancel action.
                     astore = PrefixedStore(root, spec["run_id"], spec["attempt"], device)
+                    _progress(args.out, device, "account")
                     ar = run_device(browser, account_journey, target, device, store=astore)
                     adev = json.loads(json.dumps(asdict(ar), default=str))
                     dev["account_run"] = {"status": ar.status,
@@ -146,6 +160,7 @@ def main(argv: list[str] | None = None) -> int:
                 # run has no findings (its coverage is reported instead).
                 steps = [{"idx": st["idx"], "op": st["op"], "stage": st["stage"],
                           "url": st["url"], "snapshot": st["snapshot"]} for st in dev["steps"]]
+                _progress(args.out, device, "checking")
                 found = ([f.to_dict()
                           for f in detect_device(journey, device, steps, histories, t["kind"])]
                          if r.status == "succeeded" else [])

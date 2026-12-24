@@ -121,6 +121,13 @@ def scrub(text: str, env: dict[str, str] | None = None) -> str:
     return text
 
 
+def _read_progress(path: Path) -> str:
+    try:
+        return path.read_text()
+    except OSError:
+        return ""
+
+
 DB_ERRORS = (psycopg.OperationalError, psycopg.InterfaceError)
 RECONNECT_DELAYS_S = (0.0, 1.0, 2.0, 4.0, 8.0)
 
@@ -181,6 +188,7 @@ def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job,
                                  env=child_env())
         started = time.monotonic()
         next_beat = started + cfg.heartbeat_s
+        progress_path, shown = Path(tmp) / "progress.json", ""
         try:
             while child.poll() is None:
                 now = time.monotonic()
@@ -215,6 +223,12 @@ def run_job(conn: psycopg.Connection[Any], cfg: Config, job: queue.Job,
                         cleanup_incomplete_attempt(cfg.artefact_root, job.run_id, job.attempt)
                         cat["category"] = "lease_lost"
                         return "lease_lost"
+                if (text := _read_progress(progress_path)) and text != shown:
+                    shown = text
+                    try:   # display only: a lost update must never disturb the run
+                        queue.set_progress(live["conn"], job, json.loads(text))
+                    except psycopg.Error:
+                        pass
                 time.sleep(0.2)
         except BaseException:
             if child.poll() is None:

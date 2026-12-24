@@ -124,7 +124,8 @@ def _claim(conn: psycopg.Connection[Any], owner: str, lease_s: int) -> Job | Non
         if row is None:
             return None
         job = Job(uuid.UUID(str(row[0])), uuid.UUID(str(row[1])), row[2], row[3], row[4])
-        conn.execute("UPDATE audit_runs SET status = 'running', current_attempt = %s "
+        conn.execute("UPDATE audit_runs SET status = 'running', current_attempt = %s, "
+                     "progress = NULL "
                      "WHERE id = %s", (job.attempt, job.run_id))
         return job
 
@@ -134,6 +135,13 @@ def heartbeat(conn: psycopg.Connection[Any], job: Job, owner: str,
     with conn.transaction():
         return conn.execute(SQL_HEARTBEAT, {"lease": lease_s, "job": job.id, "owner": owner,
                                             "attempt": job.attempt}).fetchone() is not None
+
+
+def set_progress(conn: psycopg.Connection[Any], job: Job, progress: dict[str, Any]) -> None:
+    """Record where a running attempt is, for display. Ignored once the attempt is over."""
+    with conn.transaction():
+        conn.execute("UPDATE audit_runs SET progress = %s WHERE id = %s AND status = 'running' "
+                     "AND current_attempt = %s", (Jsonb(progress), job.run_id, job.attempt))
 
 
 def _hold(conn: psycopg.Connection[Any], job: Job, owner: str) -> None:

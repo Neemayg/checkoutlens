@@ -161,6 +161,8 @@ def test_scenario_list_is_dev_only(client: TestClient) -> None:
     got = client.get("/v1/patternlab/scenarios", headers=AUTH).json()["scenarios"]
     assert [s["id"] for s in got] == [s.id for s in DEV_SCENARIOS]
     assert len(got) == 55
+    assert all(s["title"] for s in got)
+    assert sorted(s["featured"] for s in got if s["featured"] is not None) == list(range(8))
 
 
 # ---------------- reviews ----------------
