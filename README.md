@@ -74,8 +74,9 @@ Seeded demo data: `python scripts/seed_demo.py` runs a few PatternLab audits so 
 There is **no single accuracy number**, on purpose. Results are reported per pattern and per split in `eval/results/` and on the dashboard's Evaluation page.
 
 - On the **development** scenarios (the ones the detectors were built against) the detectors make no mistakes. That is a regression check, not evidence of real-world accuracy.
-- **Held-out batch A** (7 scenarios, locked before detectors were written) was run once with detector 1.0.0 and once with 2.0.0, and has not been run with the current 2.1.0. It contains positives for drip pricing and basket sneaking only, so recall for the other five patterns is **not measured** there.
+- **Held-out batch A** (7 scenarios, locked before detectors were written) was run once with detector 1.0.0 and once with 2.0.0, and has not been run with 2.1.0 or the current 2.2.0. It contains positives for drip pricing and basket sneaking only, so recall for the other five patterns is **not measured** there.
 - **Held-out batch B** (12 scenarios) was written *after* the v2 detectors existed, and PatternLab renders decline wording from a fixed text. It tests layout and rendering variation, not new wording, so it is weaker evidence.
+- **Independent wording:** on real shop texts labelled by university researchers, in a half nobody here had read, detector 2.2.0 finds 50 of 67 shaming texts and 51 of 70 countdowns, with no false alarms in 1,171 other texts. Before it was widened it found 29 and 18. The other five patterns have no independent test (`eval/external/README.md`).
 - **Real-world accuracy has not been measured.** No third-party site has been audited.
 
 ## Limitations

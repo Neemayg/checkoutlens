@@ -44,6 +44,7 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 | Check | How | Status |
 |---|---|---|
 | No cookies or auth secrets stored; JSON bodies and URL queries redacted | `test_t3_17…19` | Auto |
+| Names and addresses removed from stored text and blacked out in screenshots; prices, items and offers survive | `worker/tests/test_pii_redaction.py`. Limits: `docs/independent-review.md`, DET-12 | Auto |
 | Prefilled inputs masked in screenshots; no traces for third parties | `test_t3_20`, `test_t3_21` | Auto |
 | Every artefact has an expiry and a SHA-256; tampered or expired evidence refused | `test_every_artefact_has_expiry_and_hash`, `test_tampered_evidence_is_refused`, `test_expired_evidence_is_refused` | Auto |
 | Evidence paths cannot leave the artefact root | `test_evidence_path_outside_the_root_is_refused` | Auto |

@@ -64,15 +64,21 @@ The verdict above is unchanged: not live, single operator, and not hash-locked.
 
 ## Update 24 Dec 2026: release candidate RC1 is not complete
 
-CI at `f22881e`: 6 of 7 jobs green. This section replaces the rows above where they differ.
+This section replaces the rows above where they differ. Evidence: `docs/independent-review.md`.
+- `7625033` (detector 2.2.0, redaction r2), 24 Dec: **6 of 7 green**: python (1,084 tests, none skipped), image-scan,
+  secret-scan, docker-g0, docker-g3, docker-stack. `dependency-audit` red; Pillow is its only advisory.
 
 | RC1 condition | State |
 |---|---|
-| Review findings resolved | 39 of 41 verified in CI. Left: SEC-06 (below) and DET-15 (needs the Gazette PDF) |
-| Chromium sandbox on | Done, checked on the running processes |
-| Reproducible dependencies verified | **Not done.** Owner step in `docs/reproducible-builds.md` |
-| Full CI green | **No.** `dependency-audit` fails on Pillow 13.0.0 (CVE-2026-137940). No exception was added |
+| Review findings resolved | **37 of 41 verified.** Partly addressed: DET-04, DET-12, SEC-06. Blocked: DET-15 |
+| Chromium sandbox on | Done on Linux, checked on the running processes. **Not tested on Docker Desktop for Mac** |
+| Reproducible dependencies verified | **Not done.** Owner step |
+| Full CI green | **No.** `dependency-audit` fails on Pillow 13.0.0 (CVE-2026-137940); the fix is merged upstream but not released. No exception was added |
 
-Detector 2.1.0 on the dev scenarios: 0 misses, 0 false alarms, 0 wrong targets. The positive sets are
-small (2 to 21 scenarios per pattern), so the intervals are wide: `eval/results/2026-12-23-dev.md`. The
-held-out batches have not been run with 2.1.0.
+**Detection quality, detector 2.2.0.** Our own development scenarios: 0 misses, 0 false alarms. Independent shop
+wording that nobody here had read: 50 of 67 shaming texts (0.63-0.84) and 51 of 70 countdowns (0.61-0.82),
+no false alarms in 1,171 other texts. Five patterns have no independent test. The held-out batches have not
+been run with 2.1.0 or 2.2.0. Accuracy on live websites is unknown.
+
+**Stored personal data.** Names and addresses are removed from stored text and blacked out in screenshots, with
+the limits listed under DET-12.

@@ -24,7 +24,9 @@ CHECKOUTLENS_ALLOW_HELDOUT=1 PYTHONPATH=worker:patternlab:eval \
 | 12 Dec 2026 | held-out, detector 2.0.0, first run of the four v2 patterns | `results/2026-12-12-heldout.md` |
 | 12 Dec 2026 | held-out batch B (12 × 2), detector 2.0.0 | `results/2026-12-12-heldout_b.md` |
 
-The two held-out batches have not been run with detector 2.1.0 (the review fixes). Their stored results describe 2.0.0, scored by the older rule.
+A separate test uses shop wording written and labelled by others: `external/README.md`.
+
+The two held-out batches have not been run with detector 2.1.0 or 2.2.0. Their stored results describe 2.0.0, scored by the older rule.
 
 What they don't show:
 - PatternLab and its manifests were written by the same author as the detectors (roadmap risk U-R6), so even held-out scores are optimistic.
