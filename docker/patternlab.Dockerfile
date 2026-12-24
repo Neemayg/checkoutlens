@@ -3,10 +3,12 @@ FROM mcr.microsoft.com/playwright/python:v1.64.1-noble@sha256:330d401ae23c905896
 # Security updates for the base image's OS packages and its bundled Python tooling (see
 # scripts/trivy_summary.py; a newer pinned base is the cleaner fix and a deployment-time task).
 RUN apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir --break-system-packages --upgrade certifi filelock msgpack setuptools urllib3 virtualenv
+# Exact versions with PyPI's hashes (review SEC-06). Made by .github/workflows/lock.yml.
+COPY docker/requirements/system.lock docker/requirements/patternlab.lock /tmp/req/
+RUN pip install --no-cache-dir --break-system-packages --require-hashes --upgrade -r /tmp/req/system.lock \
+ && pip install --no-cache-dir --break-system-packages --require-hashes -r /tmp/req/patternlab.lock \
+ && rm -rf /tmp/req
 WORKDIR /app
-COPY patternlab/requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir --break-system-packages -r /app/requirements.txt
 COPY patternlab /app/patternlab
 # Packaging tools are not needed at run time; removing them also removes the old copies of
 # certifi, urllib3, msgpack and setuptools that pip carries inside itself.

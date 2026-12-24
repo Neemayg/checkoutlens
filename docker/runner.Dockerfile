@@ -4,10 +4,11 @@ FROM mcr.microsoft.com/playwright/python:v1.64.1-noble@sha256:330d401ae23c905896
 # Security updates for the base image's OS packages and its bundled Python tooling (see
 # scripts/trivy_summary.py; a newer pinned base is the cleaner fix and a deployment-time task).
 RUN apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir --break-system-packages --upgrade certifi filelock msgpack setuptools urllib3 virtualenv
-RUN pip install --no-cache-dir --break-system-packages \
-      playwright==1.64.1 pydantic==2.13.5 PyYAML==6.0.3 "psycopg[binary]==3.3.8" uvicorn==0.54.0 \
-      starlette==1.7.0 jinja2==3.1.6 python-multipart==0.0.32 pillow==13.0.0
+# Exact versions with PyPI's hashes (review SEC-06). Made by .github/workflows/lock.yml.
+COPY docker/requirements/system.lock docker/requirements/worker.lock /tmp/req/
+RUN pip install --no-cache-dir --break-system-packages --require-hashes --upgrade -r /tmp/req/system.lock \
+ && pip install --no-cache-dir --break-system-packages --require-hashes -r /tmp/req/worker.lock \
+ && rm -rf /tmp/req
 WORKDIR /repo
 # Only what the worker needs at run time is copied in (review SEC-04: it used to mount the whole
 # repository, including any .env and the git history). Root-owned, so the worker user cannot
