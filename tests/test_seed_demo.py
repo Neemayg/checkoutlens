@@ -46,3 +46,24 @@ def test_call_gives_up_with_a_plain_message(monkeypatch: pytest.MonkeyPatch) -> 
         port = s.getsockname()[1]
     with pytest.raises(SystemExit, match="demo.sh check"):
         seed_demo.call(f"http://127.0.0.1:{port}", "t", "GET", "/x")
+
+
+@pytest.mark.parametrize("second", ["succeeded", "failed"])
+def test_a_failed_earlier_audit_is_run_again(monkeypatch: pytest.MonkeyPatch,
+                                             second: str) -> None:
+    keys: list[str] = []
+
+    def fake(base: str, token: str, method: str, path: str, body: object = None,
+             key: str | None = None) -> dict[str, object]:
+        if path.endswith("/scenarios"):
+            return {"scenarios": [{"id": "s1", "name": "clean", "family": "base",
+                                   "patterns": {"drip_pricing": "off"}}]}
+        if method == "POST":
+            keys.append(str(key))
+            return {"audit_id": "new" if len(keys) > 1 else "old"}
+        return {"status": second if path.endswith("new") else "failed"}
+
+    monkeypatch.setattr(seed_demo, "call", fake)
+    monkeypatch.setenv("CL_ADMIN_TOKEN", "x" * 40)
+    assert seed_demo.main([]) == (0 if second == "succeeded" else 1)
+    assert keys[0] == "demo-s1" and keys[1].startswith("demo-s1-") and len(keys) == 2

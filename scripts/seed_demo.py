@@ -76,22 +76,33 @@ def main(argv: list[str]) -> int:
         if s is None:
             print(f"no base scenario for {pattern or 'a clean store'}; skipped")
             continue
-        out = call(base, token, "POST", "/v1/audits",
-                   {"target_id": "tgt_patternlab", "scenario_id": s["id"]},
-                   key=f"demo-{s['id']}")
+        body: dict[str, object] = {"target_id": "tgt_patternlab", "scenario_id": s["id"]}
+        out = call(base, token, "POST", "/v1/audits", body, key=f"demo-{s['id']}")
+        # The same key returns the earlier audit. If that one did not finish, run a new one.
+        before = call(base, token, "GET", f"/v1/audits/{out['audit_id']}").get("status")
+        if before in ("failed", "partial"):
+            out = call(base, token, "POST", "/v1/audits", body,
+                       key=f"demo-{s['id']}-{int(time.time())}")
         ids.append((str(out["audit_id"]), str(s["name"])))
         print(f"queued {s['name']}")
     pending = dict(ids)
+    unfinished: list[str] = []
     deadline = time.time() + 1800
     while pending and time.time() < deadline:
         for aid in list(pending):
             st = call(base, token, "GET", f"/v1/audits/{aid}").get("status")
             if st in ("succeeded", "failed", "partial"):
-                print(f"{st:10} {pending.pop(aid)}")
+                name = pending.pop(aid)
+                print(f"{st:10} {name}", flush=True)
+                if st != "succeeded":
+                    unfinished.append(name)
         if pending:
             time.sleep(4)
     if pending:
         print(f"still running: {', '.join(pending.values())}")
+        return 1
+    if unfinished:
+        print(f"did not finish: {', '.join(unfinished)}. Run:  bash scripts/demo.sh check")
         return 1
     print(f"done. open {base}/ui/")
     return 0
