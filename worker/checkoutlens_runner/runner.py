@@ -84,6 +84,9 @@ def _rel(url: str, prefix: str) -> str | None:
     return relative_path(_path(url), prefix)
 
 
+GUARD_DRAIN_MS = 250
+
+
 class DeviceRun:
     def __init__(self, browser: Browser, journey: Journey, target: Target, device: str,
                  store: ArtefactStore | None = None, trace: bool = False,
@@ -306,6 +309,13 @@ class DeviceRun:
             self.result.boundary_reached = stage == self.journey.boundary
             self.result.status = "succeeded" if self.result.boundary_reached else "partial"
         except GuardStop:
+            # The stop often comes from one signal (a page submitting a form) just before another
+            # (the request that form sends). Give the second a moment to be blocked and recorded
+            # too. The guard stays in force, and the run is over either way.
+            try:
+                self.page.wait_for_timeout(GUARD_DRAIN_MS)
+            except PlaywrightError:
+                pass
             self.result.status = "partial"
             ev = self.guard.aborted
             self.result.failure_reason = f"guard: {ev.kind}" if ev else "guard"

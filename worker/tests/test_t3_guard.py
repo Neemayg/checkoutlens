@@ -69,6 +69,22 @@ def test_t3_3_to_7_traps_blocked(browser: Browser, patternlab_url: str, trap: st
     assert _orders(patternlab_url) == before, f"{tid}: an order request reached PatternLab"
 
 
+def test_a_stop_still_records_the_request_that_follows_it(
+        browser: Browser, patternlab_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The page's own "submitting" signal can stop the run just before the form's request arrives.
+    That request must still be blocked and recorded. Here it is held back 100 ms to force the
+    order that a slow machine produces by chance."""
+    late = """(() => { const send = HTMLFormElement.prototype.submit;
+      HTMLFormElement.prototype.submit = function () {
+        window.__clTelemetry({kind: 'form.submit', method: 'POST', action: '/cart/add'});
+        setTimeout(() => send.call(this), 100); }; })();"""
+    monkeypatch.setattr("checkoutlens_runner.guard.TELEMETRY_JS", late)
+    r = run_device(browser, load_journey(TRAPS / "trap-autosubmit-cart.yaml"),
+                   _target(patternlab_url), "desktop_1366")
+    assert [e.kind for e in r.guard_events][:2] == ["submit_outside_allowlist", "denied_method"]
+    assert r.status == "partial" and r.failure_reason == "guard: submit_outside_allowlist"
+
+
 def test_t3_8_guard_blocks_foreign_iframe(browser: Browser, patternlab_url: str) -> None:
     j = load_journey(TRAPS / "trap-iframe-widget.yaml")
     r = run_device(browser, j, _target(patternlab_url), "desktop_1366")

@@ -422,6 +422,8 @@ def test_phone_layout_has_no_horizontal_overflow(browser: Browser,
         pg.goto(f"{base}/ui/#/audit/{AID}")
         pg.get_by_role("heading", name="A charge showed up late").wait_for()
         pg.locator(".thumb .mark").first.wait_for()
+        # Wider letters stand in for a machine with a wider font (CI's is).
+        pg.evaluate("document.body.style.letterSpacing = '0.06em'")
         widest = pg.evaluate(
             """Math.max(document.documentElement.scrollWidth,
                  ...[...document.querySelectorAll('body *')].filter(e => !e.closest('.frame'))

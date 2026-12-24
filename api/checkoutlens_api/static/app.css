@@ -23,6 +23,7 @@
 * { box-sizing: border-box; }
 html { color-scheme: light; }
 body {
+  overflow-wrap: anywhere;
   margin: 0; background: var(--paper); color: var(--ink);
   font: 17px/1.55 var(--sans); font-variant-numeric: tabular-nums;
 }
