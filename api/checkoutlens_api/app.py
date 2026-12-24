@@ -1,8 +1,11 @@
 """CheckoutLens API and dashboard host (Phase 6 read routes, Phase 7 write routes + UI).
 
 Rules:
-- every /v1 route needs the single admin token (MVP), compared in constant time;
-  the app refuses to start without a token of at least 32 characters;
+- every /v1 route except /v1/me and signing in needs a signed-in person (accounts.py) or, for
+  scripts, the setup key (CL_ADMIN_TOKEN) as a bearer token, compared in constant time; the app
+  refuses to start without a key of at least 32 characters;
+- a check belongs to the person who started it. Others get a 404; an admin can open any demo-shop
+  check, never anyone's pasted bill (people.py);
 - routes take IDs only. No route accepts a URL. Starting an audit only queues a
   job for the worker, and only for an enabled PatternLab target and a DEV scenario
   (held-out scenarios cannot be resolved; third-party targets are refused);
@@ -40,8 +43,9 @@ from checkoutlens_core.constants import DISCLAIMER
 from checkoutlens_worker import queue
 from checkoutlens_worker.scenario_ids import SCENARIO_JOURNEY_ID
 
+from . import accounts, people, shop_names, story
 from . import report as rpt
-from . import shop_names, story
+from .accounts import OPERATOR, SESSION_COOKIE, Viewer
 from .clientip import client_key, parse_trusted
 from .metrics import Metrics
 
@@ -55,7 +59,6 @@ MAX_QUEUED_PER_TARGET = 20
 DB_CONNECT_TIMEOUT_S = 5
 DB_OPTIONS = ("-c statement_timeout=15000 -c lock_timeout=5000 "
               "-c idle_in_transaction_session_timeout=30000")
-REVIEWER = "admin"   # single admin in the MVP (architecture §2)
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
@@ -64,7 +67,8 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
 }
 UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; "
-          "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+          "font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+          "frame-ancestors 'none'")
 
 ID = r"^[A-Za-z0-9_-]{1,64}$"
 
@@ -118,7 +122,8 @@ def _route_of(request: Request) -> str:
 
 def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                admin_token: str | None = None, max_failed_auth: int = 20,
-               trusted_proxies: str | None = None) -> FastAPI:
+               trusted_proxies: str | None = None, settings: accounts.Settings | None = None,
+               swap: accounts.Exchange = accounts.exchange) -> FastAPI:
     dsn = dsn if dsn is not None else os.environ.get("DATABASE_URL", "")
     root = (artefact_root or Path(os.environ.get("CL_ARTEFACT_ROOT", "artefacts"))).resolve()
     token = admin_token if admin_token is not None else os.environ.get("CL_ADMIN_TOKEN", "")
@@ -127,6 +132,8 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     if not dsn:
         raise RuntimeError("DATABASE_URL must be set")
     expected = token.encode()
+    cfg = settings or accounts.Settings.from_env()
+    cfg.check()
     # Forwarded client addresses are believed only from these proxies (default: none).
     # A bad value stops start-up rather than silently trusting nothing or everything.
     trusted = parse_trusted(trusted_proxies if trusted_proxies is not None
@@ -158,16 +165,14 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
 
     failures: dict[str, deque[float]] = {}
 
-    def auth(request: Request) -> None:
-        # A correct token is always accepted and never counted (review SEC-10): the throttle
-        # exists to slow guessing, and a correct guess needs no slowing. Wrong tokens are counted
-        # per client address; after `max_failed_auth` in the window further wrong tokens get a
-        # 429. The address is the TCP peer unless that peer is a trusted proxy
-        # (CL_TRUSTED_PROXIES); only then is X-Forwarded-For read, from the right, so a spoofed
-        # prefix is ignored. This means clients that share an address cannot lock the admin out.
-        h = request.headers.get("authorization", "")
-        scheme, _, given = h.partition(" ")
-        if scheme.lower() == "bearer" and hmac.compare_digest(given.encode(), expected):
+    def check_key(request: Request, given: str) -> None:
+        # The right key is always accepted and never counted (review SEC-10): the throttle exists
+        # to slow guessing, and a correct guess needs no slowing. Wrong keys are counted per client
+        # address; after `max_failed_auth` in the window further wrong keys get a 429. The address
+        # is the TCP peer unless that peer is a trusted proxy (CL_TRUSTED_PROXIES); only then is
+        # X-Forwarded-For read, from the right, so a spoofed prefix is ignored. This means clients
+        # that share an address cannot lock the admin out.
+        if hmac.compare_digest(given.encode(), expected):
             return
         who = client_key(request.client.host if request.client else None,
                          request.headers.get("x-forwarded-for"), trusted)
@@ -187,6 +192,23 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         raise HTTPException(401, "missing or invalid token",
                             headers={"WWW-Authenticate": "Bearer"})
 
+    def auth(request: Request) -> Viewer:
+        h = request.headers.get("authorization")
+        if h is not None:                           # a script with the setup key
+            scheme, _, given = h.partition(" ")
+            check_key(request, given if scheme.lower() == "bearer" else "")
+            return OPERATOR
+        cookie = request.cookies.get(SESSION_COOKIE)
+        if cookie:
+            with connect() as conn:
+                conn.read_only = True
+                who = accounts.whose(conn, cfg, cookie)
+            if who is not None:
+                if request.method not in ("GET", "HEAD") and not people.same_site(request):
+                    raise HTTPException(403, "this request did not come from CheckoutLens")
+                return who
+        raise HTTPException(401, "not signed in", headers={"WWW-Authenticate": "Bearer"})
+
     def connect() -> psycopg.Connection[Any]:
         """One connection per request, with limits so a stalled database cannot hold the
         threadpool for the operating system's TCP timeout (review REL-09)."""
@@ -203,7 +225,19 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
 
     Conn = Annotated[psycopg.Connection[Any], Depends(db)]
     ConnRW = Annotated[psycopg.Connection[Any], Depends(db_rw)]
+    Who = Annotated[Viewer, Depends(auth)]
     guarded = [Depends(auth)]
+
+    def admin_only(who: Who) -> None:
+        if not who.admin:
+            raise HTTPException(403, "only an admin can see this")
+
+    def visible(conn: psycopg.Connection[Any], rid: str, who: Viewer) -> str:
+        """The run id if this viewer may see it. Someone else's check looks like a missing one."""
+        row = conn.execute("SELECT user_id FROM audit_runs WHERE id = %s", (rid,)).fetchone()
+        if row is None or not (who.admin or (row[0] is not None and row[0] == who.user_id)):
+            raise HTTPException(404, "audit not found")
+        return rid
 
     def run_id(audit_id: str) -> str:
         try:
@@ -217,7 +251,7 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         # database routes share, so a database problem cannot make the container look dead.
         return {"status": "ok"}
 
-    @app.get("/metrics", dependencies=guarded)
+    @app.get("/metrics", dependencies=[Depends(admin_only)])
     def metrics_endpoint() -> Response:
         """Prometheus text format. Same bearer token as the rest of the API. The request
         counters are always rendered; if the database does not answer, the database gauges are
@@ -261,9 +295,11 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
 
     # ---------------- read routes ----------------
 
-    @app.get("/v1/audits", dependencies=guarded)
-    def audits(conn: Conn, limit: int = 50) -> dict[str, Any]:
+    @app.get("/v1/audits")
+    def audits(conn: Conn, who: Who, limit: int = 50, everyone: bool = False) -> dict[str, Any]:
+        """The viewer's own checks. An admin can ask for everyone's demo-shop checks."""
         limit = max(1, min(limit, 200))
+        everything = who.user_id is None or (everyone and who.admin)
         rows = conn.cursor(row_factory=dict_row).execute(
             """SELECT r.id::text AS audit_id, r.target_id, r.journey_id, r.scenario_id,
                       r.devices, r.status, r.failure_reason, r.created_at, r.finished_at,
@@ -278,7 +314,9 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                          AND f.payload->>'status' = 'not_evaluated') AS unsure,
                       (SELECT count(*) FROM guard_events g WHERE g.run_id = r.id
                          AND g.attempt = r.completed_attempt) AS guard_events
-               FROM audit_runs r ORDER BY r.created_at DESC LIMIT %s""", (limit,)).fetchall()
+               FROM audit_runs r WHERE %s OR r.user_id = %s
+               ORDER BY r.created_at DESC LIMIT %s""",
+            (everything, who.user_id, limit)).fetchall()
         titles = shop_titles()
         for r in rows:
             r["created_at"] = rpt.iso(r["created_at"])
@@ -287,8 +325,8 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
             r["title"] = titles.get(r["scenario_id"] or "")
         return {"audits": rows, "disclaimer": DISCLAIMER}
 
-    def _report(conn: psycopg.Connection[Any], audit_id: str) -> dict[str, Any]:
-        data = rpt.load_run(conn, run_id(audit_id))
+    def _report(conn: psycopg.Connection[Any], audit_id: str, who: Viewer) -> dict[str, Any]:
+        data = rpt.load_run(conn, visible(conn, run_id(audit_id), who))
         if data is None:
             raise HTTPException(404, "audit not found")
         report = rpt.assemble(data)
@@ -298,9 +336,9 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
             raise HTTPException(500, "report failed its wording and evidence checks")
         return report
 
-    @app.get("/v1/audits/{audit_id}", dependencies=guarded)
-    def audit(audit_id: str, conn: Conn) -> dict[str, Any]:
-        r = _report(conn, audit_id)
+    @app.get("/v1/audits/{audit_id}")
+    def audit(audit_id: str, conn: Conn, who: Who) -> dict[str, Any]:
+        r = _report(conn, audit_id, who)
         keys = ("report_version", "audit_id", "target", "journey", "scenario", "devices",
                 "status", "failure_reason", "attempt", "created_at", "finished_at",
                 "coverage", "disclaimer")
@@ -309,13 +347,13 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         out["summary"] = r["summary"]
         return out
 
-    @app.get("/v1/audits/{audit_id}/report", dependencies=guarded)
-    def report(audit_id: str, conn: Conn) -> dict[str, Any]:
-        return _report(conn, audit_id)
+    @app.get("/v1/audits/{audit_id}/report")
+    def report(audit_id: str, conn: Conn, who: Who) -> dict[str, Any]:
+        return _report(conn, audit_id, who)
 
-    @app.get("/v1/audits/{audit_id}/guard-events", dependencies=guarded)
-    def guard_events(audit_id: str, conn: Conn) -> dict[str, Any]:
-        r = _report(conn, audit_id)
+    @app.get("/v1/audits/{audit_id}/guard-events")
+    def guard_events(audit_id: str, conn: Conn, who: Who) -> dict[str, Any]:
+        r = _report(conn, audit_id, who)
         return {"audit_id": r["audit_id"], **r["guard_events"]}
 
     def picture(row: dict[str, Any] | None, *hashes: str) -> Response:
@@ -335,26 +373,31 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                         headers={"X-Evidence-SHA256": digest,
                                  "Content-Disposition": "inline"})
 
-    @app.get("/v1/evidence/{evidence_id}", dependencies=guarded)
-    def evidence(evidence_id: int, conn: Conn) -> Response:
+    @app.get("/v1/evidence/{evidence_id}")
+    def evidence(evidence_id: int, conn: Conn, who: Who) -> Response:
         row = conn.cursor(row_factory=dict_row).execute(
-            """SELECT e.sha256, a.path, a.sha256 AS art_sha256, a.expires_at
+            """SELECT e.sha256, a.path, a.sha256 AS art_sha256, a.expires_at,
+                      e.run_id::text AS run_id
                FROM evidence e JOIN artefacts a ON a.path = e.artefact_path
                WHERE e.id = %s AND e.kind = 'screenshot_crop'""", (evidence_id,)).fetchone()
+        if row is not None:
+            visible(conn, row["run_id"], who)
         return picture(row, "sha256", "art_sha256")
 
-    @app.get("/v1/pages/{picture_id}", dependencies=guarded)
-    def page_picture(picture_id: int, conn: Conn) -> Response:
+    @app.get("/v1/pages/{picture_id}")
+    def page_picture(picture_id: int, conn: Conn, who: Who) -> Response:
         """A whole-page screenshot. Personal fields were blacked out when it was taken."""
         row = conn.cursor(row_factory=dict_row).execute(
-            """SELECT path, sha256, expires_at FROM artefacts
+            """SELECT path, sha256, expires_at, run_id::text AS run_id FROM artefacts
                WHERE id = %s AND kind = 'screenshot'""", (picture_id,)).fetchone()
+        if row is not None:
+            visible(conn, row["run_id"], who)
         return picture(row, "sha256")
 
-    @app.get("/v1/audits/{audit_id}/story", dependencies=guarded)
-    def audit_story(audit_id: str, conn: Conn) -> dict[str, Any]:
+    @app.get("/v1/audits/{audit_id}/story")
+    def audit_story(audit_id: str, conn: Conn, who: Who) -> dict[str, Any]:
         """The same audit in a shopper's words. It passes the report's checks first."""
-        r = _report(conn, audit_id)
+        r = _report(conn, audit_id, who)
         cur = conn.cursor(row_factory=dict_row)
         steps = cur.execute(
             """SELECT device, idx, op, stage, redacted_url AS url, record AS snapshot
@@ -407,8 +450,8 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
 
     # ---------------- write routes ----------------
 
-    @app.post("/v1/audits", dependencies=guarded, status_code=202)
-    def start_audit(body: AuditRequest, conn: ConnRW,
+    @app.post("/v1/audits", status_code=202)
+    def start_audit(body: AuditRequest, conn: ConnRW, who: Who,
                     idempotency_key: Annotated[str, Header(pattern=r"^[A-Za-z0-9_-]{8,128}$")]
                     ) -> dict[str, Any]:
         from checkoutlens_worker.patternlab_journeys import dev_scenario
@@ -426,7 +469,8 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         # One request per target at a time between the count and the insert, so the cap holds
         # under concurrent requests (review REL-11). The lock ends with the transaction.
         conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (body.target_id,))
-        key = f"ui:{idempotency_key}"
+        key = f"ui:{idempotency_key}" if who.user_id is None else \
+            f"u:{who.user_id}:{idempotency_key}"    # one person's key never meets another's
         fingerprint = hashlib.sha256(json.dumps(
             [body.target_id, body.scenario_id, devices]).encode()).hexdigest()
         # A repeated request is answered from the first one, before the queue cap is consulted,
@@ -448,7 +492,8 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         try:
             rid = queue.enqueue(conn, target_id=body.target_id, journey_id=SCENARIO_JOURNEY_ID,
                                 journey_version=1, devices=devices, idempotency_key=key,
-                                scenario_id=body.scenario_id, request_hash=fingerprint)
+                                scenario_id=body.scenario_id, request_hash=fingerprint,
+                                user_id=who.user_id)
         except queue.IdempotencyMismatch:
             raise HTTPException(409, "this Idempotency-Key was already used for a different "
                                      "request; use a new key") from None
@@ -456,8 +501,10 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         conn.commit()
         return {"audit_id": str(rid), "status": status[0] if status else "queued"}
 
-    @app.post("/v1/findings/{finding_id}/reviews", dependencies=guarded, status_code=201)
-    def add_review(finding_id: int, body: ReviewRequest, conn: ConnRW) -> dict[str, Any]:
+    @app.post("/v1/findings/{finding_id}/reviews", status_code=201)
+    def add_review(finding_id: int, body: ReviewRequest, conn: ConnRW,
+                   who: Who) -> dict[str, Any]:
+        reviewer = "admin" if who.admin else "shopper"
         note = (body.note or "").strip() or None
         if note and rpt.WORD_RE.search(note):
             raise HTTPException(422, "the note uses wording reports never contain "
@@ -466,20 +513,23 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                          (finding_id,)).fetchone()
         if f is None:
             raise HTTPException(404, "finding not found")
+        visible(conn, str(f[0]), who)
         row = conn.execute(
             """INSERT INTO reviews (run_id, finding_fingerprint, reviewer, decision, note)
                VALUES (%s, %s, %s, %s, %s) RETURNING id, created_at""",
-            (f[0], f[1], REVIEWER, body.decision, note)).fetchone()
+            (f[0], f[1], reviewer, body.decision, note)).fetchone()
         conn.commit()
         if row is None:
             raise HTTPException(500, "review was not stored")
         return {"review_id": f"rev_{row[0]}", "finding_id": f"fnd_{finding_id}",
-                "reviewer": REVIEWER, "decision": body.decision, "note": note,
+                "reviewer": reviewer, "decision": body.decision, "note": note,
                 "created_at": rpt.iso(row[1])}
 
     @app.exception_handler(psycopg.OperationalError)
     def db_down(_: Request, __: psycopg.OperationalError) -> JSONResponse:
         return JSONResponse({"detail": "database unavailable"}, status_code=503)
+
+    people.add_routes(app, cfg=cfg, swap=swap, viewer=auth, check_key=check_key, db=db, db_rw=db_rw)
 
     # ---------------- dashboard ----------------
     app.mount("/ui", StaticFiles(directory=STATIC_DIR, html=True), name="ui")

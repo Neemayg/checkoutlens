@@ -53,7 +53,9 @@ CHECKS = r"""
   // Contrast
   const lum = (c) => { const f = (v) => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
   const parse = (s) => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(",").map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; };
-  const bgOf = (e) => { let n = e; while (n) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c[3] > .5) return c; n = n.parentElement; } return [255, 255, 255, 1]; };
+  // The highlighter is a one-colour gradient, so read its colour when it is fully drawn.
+  const drawn = (n) => { const cs = getComputedStyle(n); return cs.backgroundImage.startsWith("linear-gradient") && cs.backgroundSize.startsWith("100%") ? parse(cs.backgroundImage) : null; };
+  const bgOf = (e) => { let n = e; while (n) { const g = drawn(n); if (g) return g; const c = parse(getComputedStyle(n).backgroundColor); if (c && c[3] > .5) return c; n = n.parentElement; } return [255, 255, 255, 1]; };
   const seen = new Set();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
@@ -82,8 +84,8 @@ def test_every_page_passes_the_structural_and_contrast_checks(
     pg, _ = page
     _, base = stub
     problems: list[str] = []
-    pg.goto(f"{base}/ui/")
-    pg.get_by_label("Sign-in token").wait_for()
+    pg.goto(f"{base}/ui/#/sign-in")
+    pg.get_by_label("Setup key").wait_for()
     problems += _audit(pg, "sign-in")
     _sign_in(pg, base)
     problems += _audit(pg, "start page")
@@ -105,8 +107,8 @@ def test_every_page_passes_the_structural_and_contrast_checks(
     pg.get_by_role("heading", name="Past checks").wait_for()
     problems += _audit(pg, "past checks")
     pg.get_by_role("link", name="How accurate is it?").click()
-    pg.get_by_role("heading", name="On real shops").wait_for()
-    pg.get_by_text("Full test results").click()
+    pg.get_by_role("heading", name="It caught").wait_for()
+    pg.get_by_text("Every number, for the curious").click()
     problems += _audit(pg, "accuracy")
     assert not problems, "\n".join(problems)
 

@@ -40,7 +40,8 @@ AID = "11111111-2222-3333-4444-555555555555"
 NEW_AID = "99999999-2222-3333-4444-555555555555"
 HOSTILE = '<img src=x onerror="window.__xss=1">'
 UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; "
-          "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+          "font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; "
+          "frame-ancestors 'none'")
 
 
 def _png() -> bytes:
@@ -140,9 +141,9 @@ class Stub:
         self.polls = 0
 
     def ok(self, request: Request) -> bool:
-        a = request.headers.get("authorization", "")
+        a = request.cookies.get("cl_session", "")
         self.auth_seen.append(a)
-        return a == f"Bearer {TOKEN}"
+        return a == "signed-in"
 
     def app(self) -> Starlette:
         def guard(fn: Any) -> Any:
@@ -151,6 +152,23 @@ class Stub:
                     return JSONResponse({"detail": "missing or invalid token"}, 401)
                 return await fn(request)
             return inner
+
+        async def me(request: Request) -> Response:
+            user = {"name": "Owner", "email": None, "admin": True} if self.ok(request) else None
+            return JSONResponse({"user": user, "sign_in": "key"})
+
+        async def session(request: Request) -> Response:
+            if (await request.json())["key"] != TOKEN:
+                return JSONResponse({"detail": "missing or invalid token"}, 401)
+            r = JSONResponse({"status": "signed in"})
+            r.set_cookie("cl_session", "signed-in", httponly=True, samesite="strict")
+            return r
+
+        async def bills(request: Request) -> Response:
+            return JSONResponse({"bills": [], "kept_days": 30, "disclaimer": DISCLAIMER})
+
+        async def verdicts(request: Request) -> Response:
+            return JSONResponse({"right": 0, "wrong": 0})
 
         async def audits(request: Request) -> Response:
             if request.method == "POST":
@@ -221,6 +239,10 @@ class Stub:
                                  "disclaimer": DISCLAIMER})
 
         app = Starlette(routes=[
+            Route("/v1/me", me),
+            Route("/v1/session", session, methods=["POST"]),
+            Route("/v1/bills", guard(bills)),
+            Route("/v1/accuracy/bills", guard(verdicts)),
             Route("/v1/evaluations", guard(evaluations)),
             Route("/v1/audits", guard(audits), methods=["GET", "POST"]),
             Route("/v1/audits/{aid}/report", guard(report)),
@@ -275,10 +297,13 @@ def page(browser: Browser, stub: tuple[Stub, str]) -> Iterator[tuple[Page, list[
 
 
 def _sign_in(pg: Page, base: str) -> None:
-    pg.goto(f"{base}/ui/")
-    pg.get_by_label("Sign-in token").fill(TOKEN)
+    """Sign in and open the demo-shop page, where the checks these tests open are listed."""
+    pg.goto(f"{base}/ui/#/sign-in")
+    pg.get_by_label("Setup key").fill(TOKEN)
     pg.get_by_role("button", name="Sign in").click()
-    pg.get_by_role("heading", name="See what a checkout").wait_for()
+    pg.get_by_role("heading", name="Is your cart charging you extra?").wait_for()
+    pg.get_by_role("link", name=re.compile("demo shop")).click()
+    pg.get_by_role("heading", name="Watch it shop").wait_for()
 
 
 def _open_record(pg: Page) -> None:
@@ -288,10 +313,16 @@ def _open_record(pg: Page) -> None:
 
 
 def test_static_code_never_injects_html() -> None:
-    js = (STATIC / "app.js").read_text()
+    js = "\n".join((STATIC / f).read_text() for f in (
+        "app.js", "landing.js", "lib.js", "pages.js", "record.js", "theme.js"))
+    assert len(list(STATIC.glob("*.js"))) == 6
     for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(",
-                "new Function", "localStorage"):
+                "new Function"):
         assert bad not in js, bad
+    # The theme is the one thing kept in the browser's storage; no key or session is.
+    assert re.findall(r"localStorage\.\w+\([^)]*\)", js) == [
+        'localStorage.setItem("cl.theme", next)', 'localStorage.getItem("cl.theme")']
+    assert "token" not in js.lower().replace("demo.sh token", "")
     html = (STATIC / "index.html").read_text()
     assert not re.search(r"<script(?![^>]*\bsrc=)", html), "inline script in index.html"
     assert "style=" not in html and "http://" not in html and "https://" not in html
@@ -301,20 +332,19 @@ def test_sign_in_list_and_hostile_text(page: tuple[Page, list[str]],
                                        stub: tuple[Stub, str]) -> None:
     pg, problems = page
     s, base = stub
-    pg.goto(f"{base}/ui/")
-    pg.get_by_label("Sign-in token").fill("wrong-token-" + "z" * 32)
+    pg.goto(f"{base}/ui/#/sign-in")
+    pg.get_by_label("Setup key").fill("wrong-key-" + "z" * 32)
     pg.get_by_role("button", name="Sign in").click()
-    pg.get_by_text("That token wasn't accepted.").wait_for()
+    pg.get_by_text("That key wasn't accepted.").wait_for()
     assert all("401" in m for m in problems), problems   # only the expected rejection
     problems.clear()
-    pg.get_by_label("Sign-in token").fill(TOKEN)
-    pg.get_by_role("button", name="Sign in").click()
-    pg.get_by_role("heading", name="See what a checkout").wait_for()
+    _sign_in(pg, base)
     link = pg.get_by_role("link", name=re.compile("Late fee"))
     assert HOSTILE in link.inner_text()                     # shown as text
     assert pg.evaluate("window.__xss") is None              # never executed
     assert pg.evaluate("localStorage.length") == 0
-    assert pg.evaluate("sessionStorage.getItem('cl.token')") == TOKEN
+    assert pg.evaluate("sessionStorage.length") == 0
+    assert pg.evaluate("document.cookie") == "", "the session cookie must be HttpOnly"
     assert pg.locator("#disclaimer").inner_text() == DISCLAIMER
     assert not problems, problems
 
@@ -345,8 +375,8 @@ def test_report_drawer_and_review(page: tuple[Page, list[str]],
     assert img.get_attribute("src").startswith("blob:")
     assert pg.evaluate("document.querySelector('#drawer img').naturalWidth") == 240
     assert ("ab" * 32) in drawer.inner_text()
-    assert "[object" not in drawer.inner_text() and "₹49.00" in drawer.inner_text()
-    assert s.auth_seen[-1] == f"Bearer {TOKEN}"
+    assert "[object" not in drawer.inner_text() and "₹49" in drawer.inner_text()
+    assert s.auth_seen[-1] == "signed-in"
     drawer.get_by_label("Note (optional)").fill("Fee row visible only at the summary.")
     drawer.get_by_role("button", name="Evidence supports it").click()
     pg.get_by_text("Review saved").wait_for()
@@ -440,14 +470,14 @@ def test_accuracy_page_is_plain_and_matches_the_recorded_results(
     _, base = stub
     _sign_in(pg, base)
     pg.get_by_role("link", name="How accurate is it?").click()
-    pg.get_by_role("heading", name="On real shops, nobody knows yet").wait_for()
+    pg.get_by_role("heading", name="It caught 101 of 137 real shop tricks").wait_for()
     want = build_accuracy.summary()
     text = pg.locator("main").inner_text()
     for m in want["wording"]["patterns"].values():
         assert f"{m['found']} of {m['positive']}" in text
-    pg.get_by_text("Full test results").click()
+    pg.get_by_text("Every number, for the curious").click()
     text = pg.locator("main").inner_text()
-    assert "never combined into one number" in text
+    assert "Nobody knows yet" in text                  # no real bill has been judged
     assert "no cases" in text                          # held-out has no timer positives
     assert not problems, problems
 

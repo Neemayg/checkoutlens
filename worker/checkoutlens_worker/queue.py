@@ -82,18 +82,19 @@ class LeaseLost(Exception):
 def enqueue(conn: psycopg.Connection[Any], *, target_id: str, journey_id: str,
             journey_version: int, devices: list[str], idempotency_key: str,
             scenario_id: str | None = None,
-            request_hash: str | None = None) -> uuid.UUID:
+            request_hash: str | None = None,
+            user_id: uuid.UUID | None = None) -> uuid.UUID:
     """Create a run and its job, or return the existing run for the same key.
 
     If the key was first used with a different `request_hash`, raise IdempotencyMismatch."""
     with conn.transaction():
         row = conn.execute(
             """INSERT INTO audit_runs (id, target_id, journey_id, journey_version, scenario_id,
-                                       devices, idempotency_key, request_hash)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                                       devices, idempotency_key, request_hash, user_id)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                ON CONFLICT (idempotency_key) DO NOTHING RETURNING id""",
             (uuid.uuid4(), target_id, journey_id, journey_version, scenario_id, devices,
-             idempotency_key, request_hash)).fetchone()
+             idempotency_key, request_hash, user_id)).fetchone()
         if row is None:
             existing = conn.execute("SELECT id, request_hash FROM audit_runs "
                                     "WHERE idempotency_key = %s", (idempotency_key,)).fetchone()
