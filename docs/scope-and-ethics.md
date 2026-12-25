@@ -23,7 +23,7 @@ It also checks a bill that a signed-in person pastes in: it reads the lines, the
    - Real bills are never used as test data and never enter the repository or an AI service.
 6. **No secrets, cookies, browser data, traces or personal data in the repository.** Enforced by `.gitignore`, `scripts/check_repo_hygiene.py` and gitleaks in CI.
 7. False discount is a **price-integrity check** under Rule 4(13), separate from the 13 patterns in the 2023 Guidelines. The historical lowest price is never inferred from the MRP or a single visit.
-8. Assisted mode (a human logs in, the tool observes) is **not built**. The planned Chrome button must follow `docs/real-orders-rules.md`.
+8. Assisted mode (a human logs in, the tool observes) is **not built**. The Chrome button reads one page when a person presses it and must follow `docs/real-orders-rules.md`.
 
 ## Report disclaimer (fixed text)
 > Technical observations and evidence only. Not legal advice. Not an audit certificate or a determination of regulatory compliance. Findings are signals requiring human review.

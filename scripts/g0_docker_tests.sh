@@ -10,6 +10,8 @@ if [ ! -f .env ]; then
 fi
 
 set -a; . ./.env; set +a
+# Its own Compose project: this script wipes its storage at the end, and the demo's must survive.
+export COMPOSE_PROJECT_NAME=checkoutlens-g0
 
 cleanup() { docker compose --profile test down -v --remove-orphans >/dev/null 2>&1 || true; }
 trap cleanup EXIT

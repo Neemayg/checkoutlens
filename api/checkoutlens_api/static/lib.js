@@ -6,7 +6,7 @@
 
 const STAGE_NAMES = {
   pdp: "Product page", cart: "Cart", checkout_address: "Address",
-  checkout_summary: "Order summary",
+  checkout_summary: "Order summary", account: "Account",
 };
 const PATTERN_NAMES = {
   drip_pricing: "Drip pricing", basket_sneaking: "Basket sneaking",
@@ -24,7 +24,11 @@ const DEVICE_NAMES = { desktop_1366: "Computer", mobile_390: "Phone" };
 export { STAGE_NAMES, PATTERN_NAMES, DECISIONS, DECISION_NAMES, DEVICE_NAMES };
 export const POLL_MS = 1500;
 export const main = document.getElementById("main");
-export const state = { me: null, poll: null, moved: false, waiting: null };
+export const state = { me: null, poll: null, moved: false, waiting: null, turn: 0 };
+
+// Pages wait for the API. If the person has moved on by the time it answers, the late page must not
+// be drawn over the one they are on now: `const still = here()` first, `if (!still()) return` after.
+export const here = () => { const turn = state.turn; return () => turn === state.turn; };
 
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
@@ -78,7 +82,7 @@ export function onSeen(el, play) {
 
 // ---------- showing a page ----------
 
-let cleanUp = [];
+let cleanUp = [], toastTimer = null;
 export const beforeLeaving = (fn) => cleanUp.push(fn);
 export function leave() {
   for (const fn of cleanUp) fn();
@@ -108,7 +112,8 @@ export function toast(text) {
   const t = document.getElementById("toast");
   t.textContent = text;
   t.classList.add("show");
-  setTimeout(() => t.classList.remove("show"), 2600);
+  clearTimeout(toastTimer);         // a second message gets its full time
+  toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
 }
 
 export function setDisclaimer(text) {
@@ -143,6 +148,8 @@ export function toPaise(text) {
   return /^-?\d{1,8}(\.\d{1,2})?$/.test(t) ? Math.round(Number(t) * 100) : null;
 }
 
+const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" });
+export const listed = (words) => LIST.format(words);
 export const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 export const patternName = (p) => PATTERN_NAMES[p] || p;
 export const stageName = (s) => STAGE_NAMES[s] || s || "—";

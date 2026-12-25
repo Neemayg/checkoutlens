@@ -4,7 +4,14 @@
 # detectors -> report). Needs Docker. Uses throwaway secrets; nothing leaves the machine.
 #   bash scripts/stack_smoke.sh
 set -euo pipefail
+# Its own Compose project: this script wipes its storage at the end, and the demo's must survive.
+export COMPOSE_PROJECT_NAME=checkoutlens-smoke
 API=http://127.0.0.1:8080
+if curl -s -o /dev/null --max-time 3 "$API"; then
+  echo "Something already answers on $API, probably the demo. Stop it first (its audits are kept):"
+  echo "  bash scripts/demo.sh stop"
+  exit 1
+fi
 
 export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(LC_ALL=C tr -dc 'a-zA-Z0-9' </dev/urandom | head -c 24)}"
 for v in CL_MIGRATOR_DB_PASSWORD CL_API_DB_PASSWORD CL_WORKER_DB_PASSWORD; do

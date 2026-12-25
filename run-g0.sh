@@ -2,6 +2,8 @@
 # Runs every Phase 0 (G0) check on macOS and writes g0-run.log in this folder.
 # Safe to re-run. Never prints the database password. Does not push anything.
 cd "$(dirname "$0")"
+# Its own Compose project: this script wipes its storage at the end, and the demo's must survive.
+export COMPOSE_PROJECT_NAME=checkoutlens-run-g0
 [ -d .git ] || git init -q -b main   # local only; nothing is committed or pushed
 {
   echo "== date: $(date -u +%FT%TZ) =="

@@ -1,7 +1,7 @@
 // A demo shop's check: progress while it runs, the result, the technical record and its evidence.
 
 import { DECISIONS, DECISION_NAMES, DEVICE_NAMES, POLL_MS, api, beforeLeaving, deviceName, errorPanel,
-         explainError, h, loading, main, patternName, present, rupees, setDisclaimer, show, stageName,
+         explainError, h, here, loading, main, patternName, present, rupees, setDisclaimer, show, stageName,
          state, toast, when } from "./lib.js";
 
 const drawer = document.getElementById("drawer");
@@ -198,11 +198,12 @@ function deviceSwitch(s, holder) {
 }
 
 export async function renderAudit(id) {
+  const still = here();
   let s;
   if (!main.querySelector(".runs")) loading();
   try { s = await api(`/v1/audits/${encodeURIComponent(id)}/story`); }
-  catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
-  if (location.hash !== `#/audit/${id}`) return;
+  catch (e) { if (still() && e.status !== 401) show(errorPanel(e)); return; }
+  if (!still()) return;
   setDisclaimer(s.disclaimer);
   if (s.status === "queued" || s.status === "running") {
     const key = `${id}|${s.status}|${JSON.stringify(s.progress)}`;
@@ -300,10 +301,12 @@ function findingCard(f, report) {
 }
 
 export async function renderRecord(id) {
+  const still = here();
   loading();
   let r;
   try { r = await api(`/v1/audits/${encodeURIComponent(id)}/report`); }
-  catch (e) { if (e.status !== 401) framed(h("p", {}, h("a", { href: "#/past" }, "Past checks")), errorPanel(e)); return; }
+  catch (e) { if (still() && e.status !== 401) framed(h("p", {}, h("a", { href: "#/past" }, "Past checks")), errorPanel(e)); return; }
+  if (!still()) return;
   setDisclaimer(r.disclaimer);
   const observed = r.findings.filter((f) => f.status === "observed");
   const notEval = r.findings.filter((f) => f.status !== "observed");

@@ -176,6 +176,41 @@ def test_changes_need_our_own_page(app: Any, google: Google) -> None:
     assert c.post("/v1/bills", json=BILL, headers={**OURS, "Origin": BASE}).status_code == 201
 
 
+# ---------------- pages read with the Chrome button ----------------
+
+def _row(label: str, amount: str, section: str = "Bill") -> dict[str, Any]:
+    return {"amount_text": amount, "label": label, "row_text": f"{label} {amount}",
+            "section": section, "struck": False, "has_control": False}
+
+
+def test_pages_from_the_chrome_button_become_a_bill(app: Any, google: Google) -> None:
+    c, _ = _sign_in(app, google)
+    box = {"role": "checkbox", "name": "Order protection ₹29", "section": "Extras",
+           "checked": True, "disabled": False, "required": False}
+    pages = [{"heading": "Bell", "amounts": [_row("", "₹499", "Bell")]},
+             {"heading": "Summary", "controls": [box], "amounts": [
+                 _row("Bell × 1", "₹499"), _row("Order protection", "₹29"),
+                 _row("Total", "₹528")]}]
+    assert _browser(app).post("/v1/pages/read", json={"pages": pages}).status_code == 401
+    assert c.post("/v1/pages/read", json={"pages": pages}).status_code == 403   # no own-page header
+    got = c.post("/v1/pages/read", json={"pages": pages}, headers=OURS).json()
+    assert got["first_paise"] == 49900 and got["total_paise"] == 52800
+    assert c.get("/v1/bills").json()["bills"] == [], "reading stores nothing"
+    body = {"shop": "shop.example", "lines": got["lines"], "total_paise": got["total_paise"],
+            "first_paise": got["first_paise"], "pages": pages}
+    bid = c.post("/v1/bills", json=body, headers=OURS).json()["bill_id"]
+    bill = c.get(f"/v1/bills/{bid}").json()
+    assert bill["pages_read"] == 2 and bill["added_paise"] == 2900
+    assert [n["pattern"] for n in bill["noticed"]] == ["basket_sneaking"]
+    plain = c.post("/v1/bills", json=BILL, headers=OURS).json()["bill_id"]
+    assert c.get(f"/v1/bills/{plain}").json()["noticed"] == []
+    link = [{**pages[0], "url": "http://x"}]
+    assert c.post("/v1/pages/read", json={"pages": link}, headers=OURS).status_code == 422
+    many = [pages[0]] * 9
+    assert c.post("/v1/pages/read", json={"pages": many}, headers=OURS).status_code == 422
+    assert c.post("/v1/pages/read", json={"pages": []}, headers=OURS).status_code == 422
+
+
 # ---------------- whose is it ----------------
 
 def test_people_see_only_their_own_checks(app: Any, google: Google,

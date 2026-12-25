@@ -314,8 +314,9 @@ def _open_record(pg: Page) -> None:
 
 def test_static_code_never_injects_html() -> None:
     js = "\n".join((STATIC / f).read_text() for f in (
-        "app.js", "landing.js", "lib.js", "pages.js", "record.js", "theme.js"))
-    assert len(list(STATIC.glob("*.js"))) == 6
+        "app.js", "button.js", "icons.js", "landing.js", "lib.js", "pages.js", "record.js",
+        "theme.js"))
+    assert len(list(STATIC.glob("*.js"))) == 8
     for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(",
                 "new Function"):
         assert bad not in js, bad
@@ -469,7 +470,7 @@ def test_accuracy_page_is_plain_and_matches_the_recorded_results(
     pg, problems = page
     _, base = stub
     _sign_in(pg, base)
-    pg.get_by_role("link", name="How accurate is it?").click()
+    pg.get_by_role("link", name="Accuracy").click()
     pg.get_by_role("heading", name="It caught 101 of 137 real shop tricks").wait_for()
     want = build_accuracy.summary()
     text = pg.locator("main").inner_text()

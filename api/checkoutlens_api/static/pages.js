@@ -1,8 +1,9 @@
 // Signing in, checking a pasted bill, its result, past checks, accuracy, demo shops and admin.
 
 import { DEVICE_NAMES, POLL_MS, animate, api, beforeLeaving, countTo, day, dayName, deviceName, errorPanel, explainError,
-         h, loading, many, paperBill, patternName, present, printBill, rupees, setDisclaimer, show,
+         h, here, listed, loading, many, paperBill, patternName, present, printBill, rupees, setDisclaimer, show,
          state, swipe, toPaise, toast, when } from "./lib.js";
+import { icon } from "./icons.js";
 import { squares } from "./landing.js";
 import { checkList } from "./record.js";
 
@@ -66,7 +67,7 @@ export function renderSignIn() {
   printBill(bill, 150);
 }
 
-function nextPage() {
+export function nextPage() {
   const next = sessionStorage.getItem("cl.next");
   sessionStorage.removeItem("cl.next");
   return next && next.startsWith("#/") && !next.startsWith("#/sign-in") ? next : "#/check";
@@ -78,9 +79,11 @@ const EXAMPLE = "Home / Cart (1)\nNotebook set (pack of 3)\nIn stock\n₹199.00\
 const KIND_NAMES = { item: "Item", subtotal: "Items total", delivery: "Delivery", fee: "Fee", tax: "Tax", addon: "Optional extra", discount: "Discount" };
 
 export async function renderCheck() {
+  const still = here();
   loading();
   let mine, demos;
-  try { [mine, demos] = await Promise.all([api("/v1/bills"), api("/v1/audits?limit=3")]); } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  try { [mine, demos] = await Promise.all([api("/v1/bills"), api("/v1/audits?limit=3")]); } catch (e) { if (still() && e.status !== 401) show(errorPanel(e)); return; }
+  if (!still()) return;
   setDisclaimer(mine.disclaimer);
   const box = h("textarea", { id: "paste", rows: "7", maxlength: "20000", spellcheck: "false", placeholder: "Notebook set ₹199\nDelivery ₹40\nTotal ₹288" });
   const out = h("div", { class: "read", "aria-live": "polite" });
@@ -98,7 +101,7 @@ export async function renderCheck() {
     if (turn !== asked) return;
     if (got.link) out.replaceChildren(linkAnswer(got.link, () => { fill(""); box.focus(); }));
     else if (!got.lines.length && got.total_paise === null) out.replaceChildren(h("p", {}, "We can't find any prices in that yet. Copy the part of the page with the amounts and the total."));
-    else out.replaceChildren(confirmBill(got, text === EXAMPLE));
+    else out.replaceChildren(confirmBill(got, text === EXAMPLE ? { first: 23900, shop: "Example shop" } : {}));
     animate(out.firstElementChild, [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 380 });
   };
   box.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(look, 300); });
@@ -116,7 +119,8 @@ export async function renderCheck() {
         h("p", {}, "Watch CheckoutLens walk through a shop we built, page by page, and find the trick planted in it."),
         h("p", {}, h("a", { href: "#/demo" }, demos.audits.length ? "Try another demo shop" : "Try a demo shop")),
         h("h2", {}, "Skip the copying"),
-        h("p", {}, "A Chrome button that checks the page you're on is the next thing we're building."))));
+        h("p", {}, "Add our button to Chrome. It reads the shop page you're on when you press it, and brings the bill here."),
+        h("p", {}, h("a", { href: "#/button" }, "Get the Chrome button")))));
 }
 
 function linkAnswer(host, retry) {
@@ -126,11 +130,12 @@ function linkAnswer(host, retry) {
     h("button", { type: "button", onclick: retry }, "Paste the page instead"));
 }
 
-function confirmBill(got, example) {
+// `known`: what is already filled in, and the pages behind it when the Chrome button read them.
+export function confirmBill(got, known = {}) {
   const lines = got.lines.map((l) => ({ ...l }));
   const total = h("input", { id: "total", inputmode: "decimal", autocomplete: "off", value: got.total_paise === null ? "" : rupees(got.total_paise).slice(1) });
-  const first = h("input", { id: "first", inputmode: "decimal", autocomplete: "off", value: example ? "239" : "", "aria-describedby": "first-hint" });
-  const shop = h("input", { id: "shop", autocomplete: "off", maxlength: "60", value: example ? "Example shop" : "" });
+  const first = h("input", { id: "first", inputmode: "decimal", autocomplete: "off", value: known.first == null ? "" : rupees(known.first).slice(1), "aria-describedby": "first-hint" });
+  const shop = h("input", { id: "shop", autocomplete: "off", maxlength: "60", value: known.shop || "" });
   const err = h("p", { class: "error", role: "alert" });
   const list = h("div", {});
   let fixing = !got.lines.length;
@@ -160,8 +165,8 @@ function confirmBill(got, example) {
     if (first.value.trim() && (f === null || f < 0)) { err.textContent = "Type the first price as a number, or leave it empty."; first.focus(); return; }
     const good = lines.filter((l) => l.label.trim() || l.paise !== null);
     if (!good.length || good.some((l) => !l.label.trim() || l.paise === null)) { err.textContent = "Give every line a name and an amount, or remove it."; return; }
-    const saved = await busy(go, "Checking…", () => api("/v1/bills", { method: "POST", body: { shop: shop.value.trim(), lines: good.map(({ label, kind, paise }) => ({ label: label.trim(), kind, paise })), total_paise: t, first_paise: f } }), err);
-    if (saved) { fresh = saved.bill_id; location.hash = `#/bill/${saved.bill_id}`; }
+    const saved = await busy(go, "Checking…", () => api("/v1/bills", { method: "POST", body: { shop: shop.value.trim(), lines: good.map(({ label, kind, paise }) => ({ label: label.trim(), kind, paise })), total_paise: t, first_paise: f, pages: known.pages || [] } }), err);
+    if (saved) { known.saved?.(); fresh = saved.bill_id; location.hash = `#/bill/${saved.bill_id}`; }
   } }, h("h2", {}, "Did we read it right?"), list,
     h("div", { class: "fields" }, field("Final total, in ₹", total), field("First price you saw, in ₹", first, "Leave it empty if you don't remember."), field("Shop, if you like", shop)),
     go, err);
@@ -169,17 +174,31 @@ function confirmBill(got, example) {
 
 const billRow = (b) => h("li", {}, h("a", { class: "row", href: `#/bill/${b.bill_id}` },
   h("span", { class: "row-name" }, h("span", { class: "sweep" }, b.shop)),
-  h("span", {}, b.added_paise ? h("span", { class: "marked" }, `${rupees(b.added_paise)} added`) : "Nothing added"),
+  h("span", {}, b.added_paise ? h("span", { class: "marked" }, `${rupees(b.added_paise)} added`) : b.compared ? "Nothing added" : b.added.length ? "Has extra charges" : "No extra charges"),
   h("span", { class: "row-note" }, `${dayName(b.created_at)}, bill of ${rupees(b.total_paise)}`)));
 
 // ---------- a bill's result ----------
 
+// Three fees with the same advice are one piece of advice, not three.
+function grouped(concerns) {
+  const out = new Map();
+  for (const c of concerns) {
+    const key = c.what + c.advice, had = out.get(key);
+    if (had) had.lines.push(`${c.label}, ${c.amount}`); else out.set(key, { ...c, lines: [`${c.label}, ${c.amount}`] });
+  }
+  return [...out.values()].map((c) => (c.lines.length === 1 ? { ...c, names: c.lines[0] }
+    : { ...c, names: c.lines.map((x) => h("span", { class: "each" }, x)), what: c.what.replace("It wasn't part", "They weren't part").replace("An extra like this", "Extras like these").replace("add this only", "add these only"),
+        advice: c.advice.replace("remove it", "remove them") }));
+}
+
 let fresh = null;       // the bill just checked, whose result is worth a flourish
 
 export async function renderBill(id) {
+  const still = here();
   loading();
   let r;
-  try { r = await api(`/v1/bills/${encodeURIComponent(id)}`); } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  try { r = await api(`/v1/bills/${encodeURIComponent(id)}`); } catch (e) { if (still() && e.status !== 401) show(errorPanel(e)); return; }
+  if (!still()) return;
   setDisclaimer(r.disclaimer);
   const bill = paperBill({ note: r.shop, lines: r.lines.map((l) => ({ ...l, amount: l.amount === "₹0" ? "Free" : l.amount })), total: r.total, heading: "h2" });
   const err = h("p", { class: "error", role: "alert" });
@@ -205,12 +224,14 @@ export async function renderBill(id) {
   show(h("div", { class: "page two result" },
     h("div", {}, h("p", { class: "muted" }, `${r.shop}, ${when(r.created_at)}`), h("h1", {}, r.headline), h("p", { class: "lede" }, r.subline),
       r.concerns.length > 0 && h("section", { "aria-labelledby": "h-added" }, h("h2", { id: "h-added" }, r.first ? "What was added" : "Extra charges"),
-        r.concerns.map((c) => h("article", { class: "concern" }, h("h3", {}, `${c.label}, ${c.amount}`), h("p", {}, c.what), h("p", {}, h("strong", {}, "Before you pay: "), c.advice.charAt(0).toLowerCase() + c.advice.slice(1))))),
+        grouped(r.concerns).map((c) => h("article", { class: "concern" }, h("h3", {}, c.names), h("p", {}, c.what), h("p", {}, h("strong", {}, "Before you pay: "), c.advice.charAt(0).toLowerCase() + c.advice.slice(1))))),
+      r.noticed.length > 0 && h("section", { "aria-labelledby": "h-also" }, h("h2", { id: "h-also" }, "Also on those pages"),
+        r.noticed.map((n) => h("article", { class: "concern" }, h("h3", {}, n.title), h("p", {}, n.what), h("p", {}, h("strong", {}, "Before you pay: "), n.advice.charAt(0).toLowerCase() + n.advice.slice(1))))),
       h("section", { "aria-labelledby": "h-sure" }, h("h2", { id: "h-sure" }, "How sure are we?"),
         r.notes.map((n) => h("p", {}, n)),
         r.adds_up && h("p", {}, r.tax_inside ? "The lines add up to the total. Tax was already inside the prices." : "The lines add up to the total."),
-        h("p", {}, r.first ? "The first price is the one you typed, so that part depends on you." : "You didn't give a first price, so we can't say what was added later."),
-        h("p", { class: "muted" }, "A pasted bill can't show whether a countdown was real, or whether something was ticked for you.")),
+        h("p", {}, r.first ? r.pages_read ? "The first price is the one you confirmed, so that part depends on you." : "The first price is the one you typed, so that part depends on you." : "You didn't give a first price, so we can't say what was added later."),
+        h("p", { class: "muted" }, r.pages_read ? "We saw each page once. That can't show whether a countdown was real, or who ticked a box." : "A pasted bill can't show whether a countdown was real, or whether something was ticked for you.")),
       judged, err,
       h("div", { class: "button-row after" }, h("a", { class: "button", href: "#/check" }, "Check another bill"), remove)),
     h("div", { class: "panel" }, bill.slot, h("p", { class: "small" }, `Kept until ${new Date(r.expires_at).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}, only for you.`))));
@@ -224,9 +245,11 @@ export async function renderBill(id) {
 // ---------- past checks ----------
 
 export async function renderPast() {
+  const still = here();
   loading();
   let mine, demos;
-  try { [mine, demos] = await Promise.all([api("/v1/bills"), api("/v1/audits?limit=100")]); } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  try { [mine, demos] = await Promise.all([api("/v1/bills"), api("/v1/audits?limit=100")]); } catch (e) { if (still() && e.status !== 401) show(errorPanel(e)); return; }
+  if (!still()) return;
   setDisclaimer(mine.disclaimer);
   const now = new Date(), month = mine.bills.filter((b) => { const d = new Date(b.created_at); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
   const added = month.reduce((n, b) => n + b.added_paise, 0), hit = month.filter((b) => b.added_paise).length;
@@ -235,17 +258,28 @@ export async function renderPast() {
     if (wipe.dataset.sure) busy(wipe, "Deleting…", () => api("/v1/bills", { method: "DELETE" })).then((d) => { if (d) { toast("All your bills were deleted"); renderPast(); } });
     else { wipe.dataset.sure = "1"; wipe.textContent = `Delete ${many(mine.bills.length, "bill")} for good?`; }
   } }, "Delete all my bills now");
+  const tried = h("div", {}, checkList(demos.audits));
   show(h("div", { class: "page" },
     mine.bills.length ? [h("h1", {}, sum, " in added charges this month"), h("p", { class: "lede" }, month.length > 1 ? `Found in ${hit} of the ${month.length} bills you checked.` : month.length ? "From the one bill you checked." : "You haven't checked a bill this month.")]
       : [h("h1", {}, "Past checks"), h("p", { class: "lede" }, "You haven't checked a bill yet."), h("p", {}, h("a", { class: "button", href: "#/check" }, "Check a bill"))],
     mine.bills.length > 0 && h("section", { class: "wide", tabindex: "0", role: "region", "aria-label": "Your bills" }, h("table", { class: "past" }, h("caption", { class: "sr" }, "Bills you checked"),
       h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Shop"), h("th", { scope: "col" }, "Checked"), h("th", { scope: "col" }, "What was added"), h("th", { scope: "col", class: "num" }, "Final bill"))),
       h("tbody", {}, mine.bills.map((b) => h("tr", {}, h("th", { scope: "row" }, h("a", { href: `#/bill/${b.bill_id}` }, h("span", { class: "sweep" }, b.shop))), h("td", {}, dayName(b.created_at)),
-        h("td", {}, b.added_paise ? h("span", { class: "marked" }, b.added.length ? `${rupees(b.added_paise)}, ${b.added.join(" and ").toLowerCase()}` : rupees(b.added_paise)) : "Nothing"), h("td", { class: "num" }, rupees(b.total_paise))))))),
+        h("td", {}, b.added_paise ? h("span", { class: "marked" }, b.added.length ? `${rupees(b.added_paise)}, ${listed(b.added.map((x) => x.toLowerCase()))}` : rupees(b.added_paise))
+          : b.compared ? "Nothing" : b.added.length ? `Extra charges: ${listed(b.added.map((x) => x.toLowerCase()))}` : "No extra charges"), h("td", { class: "num" }, rupees(b.total_paise))))))),
     mine.bills.length > 0 && h("p", { class: "muted" }, `Bills are deleted after ${mine.kept_days} days. `, wipe),
-    demos.audits.length > 0 && h("section", { "aria-labelledby": "h-demos" }, h("h2", { id: "h-demos" }, "Demo shops you tried"), checkList(demos.audits))));
+    demos.audits.length > 0 && h("section", { "aria-labelledby": "h-demos" }, h("h2", { id: "h-demos" }, "Demo shops you tried"), tried)));
   if (added) countTo(sum, 0, added, rupees);
-  if (demos.audits.some((a) => a.status === "queued" || a.status === "running")) state.poll = setTimeout(renderPast, 5000);
+  // While a demo shop is being checked only its list is refreshed, so nothing else on the page jumps.
+  const live = (list) => list.some((a) => a.status === "queued" || a.status === "running");
+  const refresh = async () => {
+    let now;
+    try { now = (await api("/v1/audits?limit=100")).audits; } catch { return; }
+    if (!still()) return;
+    tried.replaceChildren(checkList(now));
+    if (live(now)) state.poll = setTimeout(refresh, 5000);
+  };
+  if (live(demos.audits)) state.poll = setTimeout(refresh, 5000);
 }
 
 // ---------- demo shops ----------
@@ -256,9 +290,11 @@ async function startDemo(target, scenario, devices) {
 const demoTarget = async () => (await api("/v1/targets")).targets.find((t) => t.can_audit);
 
 export async function renderDemo() {
+  const still = here();
   loading();
   let target, all, past;
-  try { [target, { scenarios: all }, past] = await Promise.all([demoTarget(), api("/v1/patternlab/scenarios"), api("/v1/audits?limit=5")]); } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  try { [target, { scenarios: all }, past] = await Promise.all([demoTarget(), api("/v1/patternlab/scenarios"), api("/v1/audits?limit=5")]); } catch (e) { if (still() && e.status !== 401) show(errorPanel(e)); return; }
+  if (!still()) return;
   const featured = all.filter((s) => s.featured !== null && s.featured !== undefined).sort((a, b) => a.featured - b.featured);
   const rest = all.filter((s) => !featured.includes(s));
   const err = h("p", { class: "error", role: "alert" });
@@ -381,13 +417,15 @@ function scoreTable(caption, unit, patterns) {
 }
 
 export async function renderAccuracy() {
+  const still = here();
   loading();
   const open = (path, none) => (state.me ? api(path) : Promise.resolve(none));
   let sum, data, shops, real;
   try {
     [sum, data, shops, real] = await Promise.all([fetch("accuracy.json").then((r) => { if (!r.ok) throw new Error("missing"); return r.json(); }),
       open("/v1/evaluations", { splits: {} }), open("/v1/patternlab/scenarios", { scenarios: [] }), open("/v1/accuracy/bills", null)]);
-  } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  } catch (e) { if (still() && e.status !== 401) show(errorPanel(e)); return; }
+  if (!still()) return;
   const kinds = Object.entries(sum.wording.patterns), w = kinds.map(([, m]) => m);
   const found = w.reduce((n, m) => n + m.found, 0), of = w.reduce((n, m) => n + m.positive, 0);
   const stored = Object.entries(data.splits).filter(([, s]) => s);
@@ -417,9 +455,11 @@ export async function renderAccuracy() {
 
 export async function renderAdmin() {
   if (!state.me.admin) { show(h("div", { class: "page" }, h("h1", {}, "Only an admin can see this"))); return; }
+  const still = here();
   loading();
   let a, runs;
-  try { [a, runs] = await Promise.all([api("/v1/admin/overview"), api("/v1/audits?everyone=1&limit=12")]); } catch (e) { if (e.status !== 401) show(errorPanel(e)); return; }
+  try { [a, runs] = await Promise.all([api("/v1/admin/overview"), api("/v1/audits?everyone=1&limit=12")]); } catch (e) { if (still() && e.status !== 401) show(errorPanel(e)); return; }
+  if (!still()) return;
   const stuck = a.queue.waiting > 0 && a.queue.oldest_s > 180;
   const access = async (p, b) => { if (await busy(b, "Saving…", () => api(`/v1/admin/users/${p.user_id}/access`, { method: "POST", body: { active: !p.active } }))) { toast(p.active ? "Account switched off" : "Account switched on"); renderAdmin(); } };
   show(h("div", { class: "page" },
@@ -427,9 +467,9 @@ export async function renderAdmin() {
     h("p", { class: "lede" }, stuck ? `${many(a.queue.waiting, "check")} waiting, the oldest for ${Math.round(a.queue.oldest_s / 60)} minutes. In the project folder, run: bash scripts/demo.sh check`
       : `${many(a.week.bills, "bill")} and ${many(a.week.demos, "demo shop")} checked in the last 7 days. ${a.week.unfinished ? `${many(a.week.unfinished, "demo check")} didn't finish.` : "Every demo check finished."}`),
     h("div", { class: "two admin" },
-      h("section", { "aria-labelledby": "h-people" }, h("h2", { id: "h-people" }, "People"), h("p", { class: "muted" }, "You can see how much people use it, never what they bought."),
+      h("section", { class: "people", "aria-labelledby": "h-people" }, h("h2", { id: "h-people" }, "People"), h("p", { class: "muted" }, "You can see how much people use it, never what they bought."),
         h("div", { class: "wide", tabindex: "0", role: "region", "aria-label": "People" }, h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Account"), h("th", { scope: "col", class: "num" }, "Bills"), h("th", { scope: "col", class: "num" }, "Demo shops"), h("th", { scope: "col" }, "Last here"), h("th", { scope: "col" }, "Access"))),
-          h("tbody", {}, a.people.map((p) => h("tr", {}, h("th", { scope: "row" }, p.name, p.email && h("span", { class: "why" }, p.email)), h("td", { class: "num" }, String(p.bills)), h("td", { class: "num" }, String(p.demos)), h("td", {}, dayName(p.last_seen_at)),
+          h("tbody", {}, a.people.map((p) => h("tr", {}, h("th", { scope: "row" }, p.name, p.email && h("span", { class: "why" }, p.email)), h("td", { class: "num", "data-label": "Bills" }, String(p.bills)), h("td", { class: "num", "data-label": "Demo shops" }, String(p.demos)), h("td", {}, dayName(p.last_seen_at)),
             h("td", {}, p.you ? "You" : h("button", { type: "button", class: "secondary", "aria-label": `${p.active ? "Switch off" : "Switch on"} ${p.name}`, onclick: (e) => access(p, e.currentTarget) }, p.active ? "Switch off" : "Switch on")))))))),
       h("div", {}, h("section", { class: "panel panel-text", "aria-labelledby": "h-needs" }, h("h2", { id: "h-needs" }, "Results people said were wrong"),
         a.reports.length ? h("ul", { class: "reports" }, a.reports.map((r) => h("li", {}, h("p", {}, r.note || "No note was left."), h("p", { class: "small" }, dayName(r.at))))) : h("p", {}, "None so far.")))),

@@ -4,7 +4,7 @@ CheckoutLens drives a browser through a scripted online checkout, stopping at th
 
 > Technical observations and evidence only. Not legal advice. Not an audit certificate or a determination of regulatory compliance. A finding says "pattern observed — needs review". It never says that a company broke the law.
 
-**Status:** it checks a bill you paste in, and it runs full checks on PatternLab, the bundled set of demo shops. It never opens a real shop: third-party sites are **disabled**, and nothing is deployed. A Chrome button for real orders is planned, not built (`docs/real-orders-rules.md`). See `docs/scope-and-ethics.md` for what this project will and will not do.
+**Status:** it checks a bill you paste in or read with its Chrome button, and it runs full checks on PatternLab, the bundled set of demo shops. It never opens a real shop: third-party sites are **disabled**, and nothing is deployed. A Chrome button that reads the page you're on when you press it is built and tested on the demo shops only (`extension/`, rules in `docs/real-orders-rules.md`). See `docs/scope-and-ethics.md` for what this project will and will not do.
 
 ## What you see
 1. **Check a bill.** Copy your cart or bill from any shop and paste it. You confirm the lines it read, then see what was added after the first price and whether the bill adds up. Saved for 30 days, or until you delete it.

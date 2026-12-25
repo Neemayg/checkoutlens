@@ -1,10 +1,11 @@
 # Rules for checking a real order
 
 **Status: approved by the owner on 24 Dec 2026, the typed-in bill form first.** The form is built: you paste or type a bill
-on the "Check a bill" page. The Chrome button described below is **not built**. Hard rules 1 to 7 in
+on the "Check a bill" page. The Chrome button described below is built, in
+`extension/`, and tested on the demo shop only. **It has not been used on any real shop.** Hard rules 1 to 7 in
 `docs/scope-and-ethics.md` stay.
 
-## What the Chrome button would be
+## What the Chrome button is
 A small Chrome extension for the owner's own use. You shop as usual, in your own browser. On the product page, the
 cart and the final bill you press one button, "Check this page". CheckoutLens compares the three and shows the same
 result page the demo shops have.
@@ -48,8 +49,8 @@ The DPDP Rules were notified in November 2025. The rules on notice and consent s
 While the tool runs only on the owner's computer for his own orders, nobody else's data is collected. **Giving it to other
 people, or storing their checks on a server, needs a fresh review first.**
 
-## How we'd know it follows these rules
-Automated tests on the demo shop: the extension sends nothing except to `127.0.0.1`; field values never leave the page;
+## How we know it follows these rules
+`api/tests/test_extension.py` drives it in a real browser on the demo shop: it sends nothing except to `127.0.0.1`; field values never leave the page;
 it refuses a payment page; it changes nothing on the page; and a check made by hand finds the same things as the
 automatic one.
 

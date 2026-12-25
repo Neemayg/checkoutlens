@@ -42,6 +42,11 @@ def test_common_layouts_are_read_and_add_up(name: str) -> None:
     assert _check(text)["adds_up"], got
 
 
+@pytest.mark.parametrize("name", ["Rain surcharge", "Surcharge", "Late night surcharge"])
+def test_a_surcharge_is_a_charge_not_a_thing_you_bought(name: str) -> None:
+    assert bills.read(f"Vegetables ₹643\n{name} ₹25\nTotal ₹668")["lines"][1]["kind"] == "fee"
+
+
 def _marked(out: dict[str, object]) -> list[str]:
     return [x["label"] for x in out["lines"] if x["marked"]]  # type: ignore[attr-defined]
 

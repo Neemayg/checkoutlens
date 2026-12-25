@@ -1,24 +1,28 @@
 // CheckoutLens. No dependencies, no build step. This file decides which page to show.
 
+import { renderButton, renderFromButton } from "./button.js";
+import { icon, mark } from "./icons.js";
 import { api, calm, h, leave, main, show, state, toast, whenSignedOut } from "./lib.js";
 import { renderLanding } from "./landing.js";
-import { renderAccuracy, renderAdmin, renderBill, renderCheck, renderDemo, renderPast, renderSignIn } from "./pages.js";
+import { renderAccuracy, renderAdmin, renderBill, renderCheck, renderDemo, renderPast, nextPage, renderSignIn } from "./pages.js";
 import { closeDrawer, drawerOpen, renderAudit, renderRecord, setReload } from "./record.js";
 
 const nav = document.getElementById("nav");
-const OPEN = { "": renderLanding, "sign-in": renderSignIn, accuracy: renderAccuracy };   // no account needed
-const OWN = { check: renderCheck, past: renderPast, demo: renderDemo, admin: renderAdmin };
-const TITLES = { "": "", "sign-in": "Sign in", accuracy: "How accurate is it?", check: "Check a bill", past: "Past checks", demo: "Demo shops", admin: "Admin", bill: "Your result", audit: "Demo shop result" };
+const OPEN = { "": renderLanding, "sign-in": renderSignIn, accuracy: renderAccuracy, button: renderButton };   // no account needed
+const OWN = { check: renderCheck, past: renderPast, demo: renderDemo, admin: renderAdmin, "from-button": renderFromButton };
+const TITLES = { "": "", "sign-in": "Sign in", accuracy: "How accurate is it?", check: "Check a bill", past: "Past checks", demo: "Demo shops", admin: "Admin", button: "The Chrome button", "from-button": "Your bill", bill: "Your result", audit: "Demo shop result" };
 
 function drawNav(page) {
-  const link = (name, text) => h("a", { href: `#/${name}`, "aria-current": page === name ? "page" : null }, text);
+  const inside = { bill: "past", audit: "demo", button: "check", "from-button": "check" }[page];    // the tab a page belongs to
+  const link = (name, text, pic) => h("a", { href: `#/${name}`, "aria-current": page === name ? "page" : inside === name ? "true" : null }, pic && icon(pic), h("span", {}, text));
   const dark = document.documentElement.dataset.theme === "dark";
   nav.replaceChildren(
-    ...(state.me ? [link("check", "Check a bill"), link("past", "Past checks")] : []),
-    link("accuracy", "How accurate is it?"),
-    ...(state.me?.admin ? [link("admin", "Admin")] : []),
-    h("button", { type: "button", class: "link", id: "theme", onclick: switchTheme }, dark ? "Light" : "Dark"),
-    state.me ? h("button", { type: "button", class: "link", id: "sign-out", onclick: signOut }, "Sign out") : link("sign-in", "Sign in"));
+    h("div", { class: "tabs" }, ...(state.me ? [link("check", "Check a bill", "bill"), link("past", "Past checks", "past"), link("demo", "Demo shops", "shop")] : []),
+      link("accuracy", "Accuracy", "accuracy"), ...(state.me?.admin ? [link("admin", "Admin", "admin")] : [])),
+    h("div", { class: "tools" },
+      h("button", { type: "button", class: "tool", id: "theme", "aria-label": dark ? "Use the light theme" : "Use the dark theme", onclick: switchTheme }, icon(dark ? "sun" : "moon")),
+      state.me ? h("button", { type: "button", class: "tool", id: "sign-out", "aria-label": "Sign out", title: `Sign out ${state.me.name}`, onclick: signOut }, icon("out")) : link("sign-in", "Sign in")));
+  document.body.classList.toggle("signed-in", Boolean(state.me));
   document.getElementById("brand").setAttribute("href", state.me ? "#/check" : "#/");
 }
 
@@ -28,6 +32,7 @@ function switchTheme(e) {
   const r = e.currentTarget.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
   const put = () => {
     document.documentElement.dataset.theme = next;
+    document.querySelector("meta[name=theme-color]").content = next === "dark" ? "#12162b" : "#ffffff";
     try { localStorage.setItem("cl.theme", next); } catch { /* storage switched off */ }
     drawNav(pageOf());
     document.getElementById("theme").focus({ preventScroll: true });
@@ -52,6 +57,7 @@ const pageOf = () => (location.hash.replace(/^#\//, "").split(/[/?]/)[0] || "").
 
 function route() {
   clearTimeout(state.poll);
+  state.turn += 1;
   const page = pageOf();
   const uuid = location.hash.match(/^#\/(bill|audit)\/([0-9a-f-]{36})(\/record)?$/i);
   if (uuid && uuid[3] && drawerOpen()) { state.poll = setTimeout(route, 1500); return; }
@@ -76,6 +82,7 @@ whenSignedOut(() => {
   location.hash = "#/sign-in";
 });
 setReload(route);
+document.getElementById("brand").prepend(mark());
 document.getElementById("skip").addEventListener("click", (e) => { e.preventDefault(); main.focus(); });
 addEventListener("hashchange", () => { state.moved = true; route(); });
 
@@ -83,6 +90,8 @@ try {
   const hello = await api("/v1/me", { quiet: true });
   state.me = hello.user;
   state.signIn = hello.sign_in;
+  // Google sends people back to the check page; carry on to the page they first asked for.
+  if (state.me && pageOf() === "check") { const next = nextPage(); if (next !== "#/check") history.replaceState(null, "", next); }
   route();
 } catch {
   show(h("div", { class: "page" }, h("h1", {}, "CheckoutLens isn't answering"), h("p", {}, "Start it, then reload this page.")));

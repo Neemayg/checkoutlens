@@ -49,10 +49,19 @@ def site(seeded: dict[str, Any]) -> Iterator[tuple[str, Google]]:  # noqa: F811
 
 def _open(browser: Browser, google: Google, email: str = "asha@example.com",
           **options: Any) -> tuple[BrowserContext, Page, list[str]]:
-    """A fresh visitor. Google's page is replaced by one that says yes and sends them back."""
+    """A fresh visitor, with a stand-in for Google's sign-in page."""
     options = {"viewport": {"width": 1280, "height": 860}, "reduced_motion": "reduce", **options}
     ctx = browser.new_context(**options)
+    _say_yes(ctx, google, email)
+    pg = ctx.new_page()
+    problems: list[str] = []
+    pg.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
+    pg.on("pageerror", lambda e: problems.append(str(e)))
+    return ctx, pg, problems
 
+
+def _say_yes(ctx: BrowserContext, google: Google, email: str) -> None:
+    """Google's page is replaced by one that says yes for `email` and sends them back."""
     def say_yes(route: Route) -> None:
         # The browser never leaves for Google: our redirect is caught and answered here.
         ours = route.fetch(max_redirects=0)
@@ -64,11 +73,6 @@ def _open(browser: Browser, google: Google, email: str = "asha@example.com",
         route.fulfill(content_type="text/html", headers={"set-cookie": ours.headers["set-cookie"]},
                       body=f"<script>location.href = {json.dumps(back)}</script>")
     ctx.route("**/auth/google/start", say_yes)
-    pg = ctx.new_page()
-    problems: list[str] = []
-    pg.on("console", lambda m: problems.append(m.text) if m.type == "error" else None)
-    pg.on("pageerror", lambda e: problems.append(str(e)))
-    return ctx, pg, problems
 
 
 def _enter(pg: Page, base: str) -> None:

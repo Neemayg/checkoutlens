@@ -1,6 +1,7 @@
 // The front page: a six-second opening film that settles into the page itself, then how it works.
 // The film is played on the page's real bill and headline, so skipping it just means arriving.
 
+import { icon, mark } from "./icons.js";
 import { EASE, animate, beforeLeaving, calm, countTo, h, onSeen, paperBill, rupees, show, state, swipe } from "./lib.js";
 
 const BILL = [
@@ -131,6 +132,15 @@ function howItWorks() {
       h("ol", {}, buttons.map((b) => h("li", {}, b)))), sheet);
 }
 
+// A drawing of the button at work: a browser window with the panel open over a shop's bill.
+export function chromePicture() {
+  const line = (cls) => h("span", { class: `ghost ${cls}` });
+  return h("div", { class: "browser", "aria-hidden": "true" },
+    h("div", { class: "browser-bar" }, h("span", { class: "browser-address" }, "example-shop.in/bill"), h("span", { class: "browser-button" }, mark(22))),
+    h("div", { class: "browser-page" }, line("w1"), line("w2"), line("w3"), line("w2"), line("w4"),
+      h("div", { class: "browser-panel" }, h("strong", {}, "Example shop"), h("span", {}, "First page, read"), h("span", {}, "Final bill, read"), h("span", { class: "button" }, "See the result"))));
+}
+
 // ---------- the page ----------
 
 export function squares(caught, total, delay = 9) {
@@ -158,9 +168,13 @@ export function renderLanding() {
       h("h2", {}, "It caught ", score, " of 137 real shop tricks"),
       h("p", {}, "University researchers collected these messages from shopping sites. Each square is one of them, and yellow means we caught it. It raised no false alarms on 562 ordinary sentences."),
       h("p", {}, h("a", { href: "#/accuracy" }, "How accurate is it?"))), squares(101, 137)),
+    h("section", { class: "chrome" }, h("div", { class: "chrome-words" }, h("h2", {}, "Rather not copy and paste?"),
+      h("p", { class: "lede" }, "Our Chrome button reads the shop page you're on, only when you press it, and only sends it to CheckoutLens on your own computer."),
+      h("p", {}, h("a", { href: "#/button" }, "Get the Chrome button"))), chromePicture()),
     h("section", { class: "never" }, h("h2", {}, "It stays out of your way"),
-      h("ul", {}, h("li", {}, "It never signs in to a shop, orders or pays."), h("li", {}, "The text you paste is read once and not kept."),
-        h("li", {}, "Your checks are yours alone, and are deleted after 30 days.")),
+      h("ul", { class: "promises" }, h("li", {}, icon("nopay", 36), h("span", {}, "It never signs in to a shop, orders or pays.")),
+        h("li", {}, icon("once", 36), h("span", {}, "The text you paste is read once and not kept.")),
+        h("li", {}, icon("mine", 36), h("span", {}, "Your checks are yours alone, and are deleted after 30 days."))),
       h("p", {}, h("a", { class: "button big", href: start }, "Check my bill"))));
   // The number is read from the published results, so this page cannot drift from them.
   fetch("accuracy.json").then((r) => r.json()).then((a) => {

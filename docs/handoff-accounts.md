@@ -15,6 +15,8 @@ studies, no third-party auditing.** Payments stay simulated. `docs/scope-and-eth
 | Sign-in, bill, accuracy try-out and admin routes | `api/checkoutlens_api/people.py` |
 | Ownership checks on the older routes | `api/checkoutlens_api/app.py` (`auth`, `visible`) |
 | Reading and checking a pasted bill | `api/checkoutlens_api/bills.py` |
+| Chrome button (load the `extension/` folder unpacked; steps at `/ui/#/button`) | `extension/` |
+| What the pages it read show | `api/checkoutlens_api/seen.py` |
 | Expiry of bills and sessions after 30 and 7 days | `worker/checkoutlens_worker/retention.py` |
 | Landing page with a 6.4 s film, all pages, light and dark | `api/checkoutlens_api/static/` (`landing.js`, `pages.js`, `lib.js`, `record.js`, `app.css`) |
 
@@ -29,13 +31,11 @@ a key sign-in with a saved bill in `scripts/stack_smoke.sh`. CI results are on t
 
 1. **The owner:** create the Google client and try a real sign-in (`docs/google-sign-in.md`). Never done so far.
 2. **The owner:** accept or reject RC1's three known limits by name, then decide on the merge.
-3. **Later:** the Chrome button, under `docs/real-orders-rules.md`.
+3. **The owner:** read a shop's terms before using the Chrome button there. So far it has only run on the demo shop.
 
 ## Known issues
 - In the deployment files the API has no internet route on purpose (SEC-11), so Google sign-in cannot work there yet. It needs
   a narrow route to `oauth2.googleapis.com`. Do not simply open the network.
-- `scripts/stack_smoke.sh` and `scripts/g0_docker_tests.sh` use the demo's own Compose project and end with `down -v`. Run on a
-  machine with a demo, they delete its saved audits and bills. CI is the safe place for them.
 - The seven bill layouts in `api/tests/test_bills.py` imitate shops; none came from a real one. Accuracy on real bills is unmeasured.
 - `tests/test_db_roles.py` has one test that fails where Postgres lacks the `plpython3u` files. It passes in CI.
 

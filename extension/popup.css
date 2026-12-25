@@ -1,0 +1,30 @@
+/* The same bill book as CheckoutLens itself: pink copy, white slip, carbon-blue ink. */
+@font-face { font-family: "Anek Latin"; src: url(fonts/anek-latin.woff2) format("woff2"); font-weight: 100 800; font-stretch: 75% 125%; }
+:root { color-scheme: light dark; --page: #fff; --ink: #1a1f3a; --dim: #565d7e; --act: #2b3fb0; --act-deep: #1c2b85; --onact: #fff; --pink: #f8c6d0; --pinkink: #1a1f3a; }
+@media (prefers-color-scheme: dark) { :root { --page: #12162b; --ink: #eef0fb; --dim: #a9b0d0; --act: #a9b8ff; --act-deep: #c9d3ff; --onact: #12162b; --pink: #5c2b47; --pinkink: #fff; } }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { width: 320px; margin: 0; background: var(--page); color: var(--ink); font: 16px/1.4 "Anek Latin", system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+header { display: flex; align-items: center; gap: .5rem; padding: .85rem 1rem; }
+h1 { margin: 0; font-size: 1.1rem; font-weight: 750; font-stretch: 115%; }
+main { display: grid; gap: .75rem; padding: 1rem; background: var(--pink); color: var(--pinkink); }
+#slip { padding: .85rem 1rem 1.1rem; background: #fff; color: #1a1f3a; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), 95% 100%, 90% calc(100% - 7px), 85% 100%, 80% calc(100% - 7px), 75% 100%, 70% calc(100% - 7px), 65% 100%, 60% calc(100% - 7px), 55% 100%, 50% calc(100% - 7px), 45% 100%, 40% calc(100% - 7px), 35% 100%, 30% calc(100% - 7px), 25% 100%, 20% calc(100% - 7px), 15% 100%, 10% calc(100% - 7px), 5% 100%, 0 calc(100% - 7px)); }
+h2 { margin: 0 0 .35rem; font-size: 1rem; font-weight: 700; }
+ol { list-style: none; margin: 0; padding: 0; }
+li { display: flex; justify-content: space-between; gap: 1rem; padding: .4rem 0; border-top: 1px solid #c9cde0; }
+li span:last-child { flex: none; font-weight: 650; }
+li.new { animation: in .32s cubic-bezier(.2, .8, .2, 1); }
+@keyframes in { from { opacity: 0; transform: translateY(-8px); } }
+#said { margin: 0; }
+#said:empty { display: none; }
+button { font: inherit; cursor: pointer; }
+.main { min-height: 44px; border: 1.5px solid var(--act); border-radius: 6px; background: var(--act); color: var(--onact); font-weight: 650; transition: transform .12s; }
+.main:hover:enabled { background: var(--act-deep); }
+.main:active:enabled { transform: scale(.98); }
+.main.quiet { background: transparent; border-color: currentColor; color: inherit; }
+.main.quiet:hover:enabled { background: rgb(255 255 255 / .35); }
+.main:disabled { cursor: default; background: transparent; border-color: currentColor; color: inherit; opacity: .7; }
+.link { justify-self: start; min-height: 32px; padding: 0; border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+footer { padding: .75rem 1rem .9rem; font-size: .85rem; color: var(--dim); }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

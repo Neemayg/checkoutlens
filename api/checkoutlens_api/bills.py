@@ -31,6 +31,8 @@ INFO_RE = re.compile(
     r"\bmin(?:imum)?\.? (?:order|cart|purchase)\b|\borders? (?:above|over)\b|\bwas\b|"
     r"\bwallet balance\b|\bpoints\b|\bup to\b|\bupto\b", re.IGNORECASE)
 MRP_RE = re.compile(r"\bm\.?r\.?p\.?(?=\W|$)|\blist price\b", re.IGNORECASE)
+# "Rain surcharge": the shared dictionary has no word for it, and it is never something you chose.
+SURCHARGE_RE = re.compile(r"\bsurcharges?\b", re.IGNORECASE)
 GOODS_RE = re.compile(r"\btotal mrp\b|\bmrp total\b|\bprice \(\d+ items?\)|\btotal before tax\b|"
                       r"\bbag total\b|\bitems?\s*(?:\(\d+\))?\s*:?\s*$|\bitem total\b",
                       re.IGNORECASE)
@@ -147,6 +149,8 @@ def _kind(label: str) -> Kind | Literal["total", "info"]:
     if INFO_RE.search(label) or MRP_RE.search(label) and not re.search("discount", label, re.I):
         return "info"
     kind = labels.classify(label).kind
+    if kind == "unknown" and SURCHARGE_RE.search(label):
+        return "fee"
     if kind in ("unknown", "sample"):
         return "item"
     return kind  # type: ignore[return-value]
@@ -194,6 +198,10 @@ def _adds_up(lines: list[Line], total: int) -> tuple[int, bool]:
     if best is None:
         raise AssertionError("a bill always has at least one way to be summed")
     return (0, best[1]) if abs(best[0]) < 100 else best      # shops round to the rupee
+
+
+def adds_up(lines: list[Line], total: int) -> bool:
+    return _adds_up(lines, total)[0] == 0
 
 
 _COST = {"fee": 1, "addon": 1, "tax": 3, "delivery": 4}

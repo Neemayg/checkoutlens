@@ -160,6 +160,8 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         for k, v in SECURITY_HEADERS.items():
             if k == "Content-Security-Policy" and is_ui:
                 v = UI_CSP
+            elif k == "Cache-Control" and is_ui:
+                v = "no-cache"      # our page files: kept, but always checked for newer ones
             resp.headers.setdefault(k, v)
         return resp
 

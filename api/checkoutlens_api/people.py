@@ -23,7 +23,7 @@ from checkoutlens_core.constants import DISCLAIMER
 from checkoutlens_detect.confirm_shaming import SHAME_RE, _plain
 from checkoutlens_extract.timers import parse_timer
 
-from . import accounts, bills
+from . import accounts, bills, seen
 from . import report as rpt
 from .accounts import FLOW_COOKIE, SESSION_COOKIE, SignInRefused, Viewer
 
@@ -56,6 +56,12 @@ class BillRequest(BaseModel):
     lines: list[BillLine] = Field(min_length=1, max_length=bills.MAX_LINES)
     total_paise: int = Field(ge=0, le=MAX_PAISE)
     first_paise: int | None = Field(default=None, ge=0, le=MAX_PAISE)
+    pages: list[seen.Page] = Field(default=[], max_length=seen.MAX_PAGES)
+
+
+class PagesRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    pages: list[seen.Page] = Field(min_length=1, max_length=seen.MAX_PAGES)
 
 
 class VerdictRequest(BaseModel):
@@ -173,6 +179,11 @@ def add_routes(app: FastAPI, *, cfg: accounts.Settings, swap: accounts.Exchange,
             return {"link": host, "lines": [], "total_paise": None}
         return {"link": None, **bills.read(body.text)}
 
+    @app.post("/v1/pages/read")
+    def read_pages(body: PagesRequest, who: Person) -> dict[str, Any]:
+        """What the pages read with the Chrome button show. Nothing is stored or logged."""
+        return seen.read(body.pages)
+
     @app.post("/v1/bills", status_code=201)
     def save_bill(body: BillRequest, who: Person, conn: ConnRW) -> dict[str, Any]:
         n = conn.execute("SELECT count(*) FROM bill_checks WHERE user_id = %s", (who,)).fetchone()
@@ -183,7 +194,11 @@ def add_routes(app: FastAPI, *, cfg: accounts.Settings, swap: accounts.Exchange,
                             -abs(x.paise) if x.kind == "discount" else x.paise)
                  for x in body.lines]
         result = bills.check(lines, body.total_paise, body.first_paise)
-        if rpt.wording_problems(bills.authored(result)):
+        # Worked out again here from the pages, so a saved result only ever holds our own sentences.
+        also = seen.read(body.pages) if body.pages else {"noticed": [], "notes": []}
+        result.update(noticed=also["noticed"], pages_read=len(body.pages))
+        result["notes"] += also["notes"]
+        if rpt.wording_problems(bills.authored(result) + seen.authored(also)):
             raise HTTPException(500, "the result failed its wording check")
         bid = uuid.uuid4()
         conn.execute(
@@ -200,6 +215,7 @@ def add_routes(app: FastAPI, *, cfg: accounts.Settings, swap: accounts.Exchange,
         rows = conn.cursor(row_factory=dict_row).execute(
             """SELECT id::text AS bill_id, shop, total_paise, added_paise, created_at,
                       result->>'headline' AS headline,
+                      result->'first_paise' <> 'null'::jsonb AS compared,
                       jsonb_path_query_array(result, '$.concerns[*].label') AS added
                FROM bill_checks WHERE user_id = %s AND expires_at > now()
                ORDER BY created_at DESC LIMIT 500""", (who,)).fetchall()
@@ -215,9 +231,10 @@ def add_routes(app: FastAPI, *, cfg: accounts.Settings, swap: accounts.Exchange,
             (_uuid(bill_id, "bill"), who)).fetchone()
         if row is None:
             raise HTTPException(404, "bill not found")
-        return {**row["result"], "bill_id": row["bill_id"], "shop": row["shop"],
-                "verdict": row["verdict"], "created_at": rpt.iso(row["created_at"]),
-                "expires_at": rpt.iso(row["expires_at"]), "disclaimer": DISCLAIMER}
+        return {"noticed": [], "pages_read": 0, **row["result"], "bill_id": row["bill_id"],
+                "shop": row["shop"], "verdict": row["verdict"],
+                "created_at": rpt.iso(row["created_at"]), "expires_at": rpt.iso(row["expires_at"]),
+                "disclaimer": DISCLAIMER}
 
     @app.post("/v1/bills/{bill_id}/verdict")
     def judge(bill_id: str, body: VerdictRequest, who: Person, conn: ConnRW) -> dict[str, str]:

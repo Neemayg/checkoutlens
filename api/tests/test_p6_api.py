@@ -164,11 +164,13 @@ def test_routes_take_ids_not_urls(client: TestClient) -> None:
     routes = {(r.path, m) for r in client.app.routes  # type: ignore[attr-defined]
               for m in getattr(r, "methods", set())}
     # Every write route, listed on purpose: a new one has to be added here. None takes a URL to
-    # open: /v1/bills/read is handed text, and only names the shop if that text is a link.
+    # open: /v1/bills/read is handed text, and only names the shop if that text is a link;
+    # /v1/pages/read is handed what the Chrome button saw, and refuses an address.
     assert {(p, m) for p, m in routes if m not in ("GET", "HEAD")} == {
         ("/v1/audits", "POST"), ("/v1/findings/{finding_id}/reviews", "POST"),
         ("/v1/session", "POST"), ("/v1/session", "DELETE"),
-        ("/v1/bills/read", "POST"), ("/v1/bills", "POST"), ("/v1/bills", "DELETE"),
+        ("/v1/bills/read", "POST"), ("/v1/pages/read", "POST"),
+        ("/v1/bills", "POST"), ("/v1/bills", "DELETE"),
         ("/v1/bills/{bill_id}", "DELETE"), ("/v1/bills/{bill_id}/verdict", "POST"),
         ("/v1/accuracy/message", "POST"), ("/v1/admin/users/{user_id}/access", "POST")}
     assert {p for p, _ in routes} == {
@@ -177,7 +179,8 @@ def test_routes_take_ids_not_urls(client: TestClient) -> None:
         "/v1/audits/{audit_id}/story", "/v1/pages/{picture_id}",
         "/v1/audits/{audit_id}/guard-events", "/v1/evidence/{evidence_id}", "/v1/targets",
         "/v1/me", "/v1/session", "/auth/google/start", "/auth/google/callback",
-        "/v1/bills/read", "/v1/bills", "/v1/bills/{bill_id}", "/v1/bills/{bill_id}/verdict",
+        "/v1/bills/read", "/v1/pages/read",
+        "/v1/bills", "/v1/bills/{bill_id}", "/v1/bills/{bill_id}/verdict",
         "/v1/accuracy/message", "/v1/accuracy/bills", "/v1/admin/overview",
         "/v1/admin/users/{user_id}/access", "/v1/patternlab/scenarios",
         "/v1/findings/{finding_id}/reviews", "/v1/evaluations"}

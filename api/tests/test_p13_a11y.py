@@ -106,10 +106,13 @@ def test_every_page_passes_the_structural_and_contrast_checks(
     pg.get_by_role("link", name="Past checks").click()
     pg.get_by_role("heading", name="Past checks").wait_for()
     problems += _audit(pg, "past checks")
-    pg.get_by_role("link", name="How accurate is it?").click()
+    pg.get_by_role("link", name="Accuracy").click()
     pg.get_by_role("heading", name="It caught").wait_for()
     pg.get_by_text("Every number, for the curious").click()
     problems += _audit(pg, "accuracy")
+    pg.goto(f"{base}/ui/#/button")
+    pg.get_by_role("heading", name="Add it to Chrome").wait_for()
+    problems += _audit(pg, "Chrome button")
     assert not problems, "\n".join(problems)
 
 
