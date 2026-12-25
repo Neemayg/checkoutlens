@@ -31,7 +31,16 @@ function svg(size, ...shapes) {
 
 export function icon(name, size = 22) {
   const el = svg(size, ...(FILLED[name] ? [["fill", FILLED[name]]] : []), ...LINES[name].map((d) => ["line", d]));
-  el.setAttribute("class", "icon");
+  el.setAttribute("class", `icon icon-${name}`);
+  return el;
+}
+
+// A small shop front. Its awning drops and its door opens under the pointer (see app.css).
+export function shopFront() {
+  const el = svg(92, ["wall", "M10 30h80v50H10z"], ["sees", "M50 40h30v22H50z"], ["wall", "M20 42h20v38H20z"], ["door-leaf", "M20 42h20v38H20z"],
+    ["awning", "M12 10h76l8 20c0 6-4 9-8 9s-8-3-8-9c0 6-4 9-8 9s-8-3-8-9c0 6-4 9-8 9s-8-3-8-9c0 6-4 9-8 9s-8-3-8-9c0 6-4 9-8 9s-8-3-8-9c0 6-4 9-8 9s-8-3-8-9z"]);
+  el.setAttribute("viewBox", "0 0 100 82");
+  el.setAttribute("class", "shop-svg");
   return el;
 }
 

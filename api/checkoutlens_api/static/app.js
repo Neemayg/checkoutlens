@@ -33,7 +33,7 @@ function switchTheme(e) {
   const r = e.currentTarget.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
   const put = () => {
     document.documentElement.dataset.theme = next;
-    document.querySelector("meta[name=theme-color]").content = next === "dark" ? "#12162b" : "#ffffff";
+    document.querySelector("meta[name=theme-color]").content = next === "dark" ? "#0d0b0c" : "#ffffff";
     try { localStorage.setItem("cl.theme", next); } catch { /* storage switched off */ }
     drawNav(pageOf());
     document.getElementById("theme").focus({ preventScroll: true });

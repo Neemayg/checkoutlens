@@ -1,6 +1,6 @@
 # Plan: make CheckoutLens worth opening
 
-Written 25 Dec 2026. **Proposed, not approved.** Research first, then the plan it leads to.
+Written 25 Dec 2026. **Step 1 was approved from sample screens and is built; steps 2 to 5 are proposed, not approved.** Research first, then the plan it leads to.
 
 ## The answer in short
 Checking one bill after paying helps little: the money is gone, and the shop already lists its fees.
@@ -45,7 +45,9 @@ The terms of Zepto, Blinkit, Swiggy, Zomato and Amazon.in could not be read and 
 
 ### Step 1. A new look, shown before it is built
 - Sample screens of the landing page, sign-in page and dark theme, to approve first.
-- Dark theme: drop the blue. Proposed: the deep red cloth cover of an Indian account book, cream text,
+- Built: near-black dark theme (the all-red one in the samples was too light), shop-sign headlines, a
+  colour for each tab, bills that explain themselves where you point, and controls that all respond.
+- Dark theme as first proposed: drop the blue. Proposed: the deep red cloth cover of an Indian account book, cream text,
   yellow marking. Errors then need their own icon and wording, not only red.
 - Landing: one live bill you can poke. Hover or tap a charge to see what it is; switch between a
   grocery, food and ticket bill. Shorter opening, page usable at once.

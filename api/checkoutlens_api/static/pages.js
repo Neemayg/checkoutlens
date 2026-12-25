@@ -1,10 +1,10 @@
 // Signing in, checking a pasted bill, its result, past checks, accuracy, demo shops and admin.
 
-import { DEVICE_NAMES, POLL_MS, animate, api, beforeLeaving, countTo, day, dayName, deviceName, errorPanel, explainError,
-         h, here, listed, loading, many, paperBill, patternName, present, printBill, rupees, setDisclaimer, show,
-         state, swipe, toPaise, toast, when } from "./lib.js";
-import { icon } from "./icons.js";
-import { squares } from "./landing.js";
+import { DEVICE_NAMES, POLL_MS, animate, api, beforeLeaving, calm, countTo, day, dayName, deviceName, errorPanel, explainError,
+         h, here, listed, loading, many, onSeen, paperBill, patternName, present, printBill, rupees, pile, setDisclaimer, show,
+         splitBar, state, swipe, toPaise, toast, when } from "./lib.js";
+import { icon, mark, shopFront } from "./icons.js";
+import { EXAMPLES, dealBill, exampleBill, squares } from "./landing.js";
 import { checkList } from "./record.js";
 
 // Turns a button into its own progress message while something is saved.
@@ -36,8 +36,6 @@ const PROBLEMS = {
 
 export function renderSignIn() {
   const problem = PROBLEMS[new URLSearchParams(location.hash.split("?")[1] || "").get("problem")];
-  const bill = paperBill({ note: "Example shop", total: "₹288", lines: [{ label: "Notebook set", amount: "₹199" },
-    { label: "Delivery", amount: "₹40" }, { label: "Handling fee", amount: "₹49", marked: true }] });
   const err = h("p", { class: "error", role: "alert" }, problem || "");
   let way;
   if (state.signIn === "google") {
@@ -46,25 +44,34 @@ export function renderSignIn() {
   } else {
     const input = h("input", { id: "key", type: "password", autocomplete: "off", required: true, spellcheck: "false" });
     const go = h("button", { type: "submit", class: "big wide-button" }, "Sign in");
+    input.addEventListener("input", () => page.classList.toggle("typing", Boolean(input.value)));
     way = [h("form", { onsubmit: async (e) => {
       e.preventDefault();
       go.disabled = true;
       try {
         await api("/v1/session", { method: "POST", body: { key: input.value.trim() }, quiet: true });
-        state.me = (await api("/v1/me")).user;
+        const me = (await api("/v1/me")).user;
+        page.classList.add("open");
+        if (!calm()) await new Promise((r) => setTimeout(r, 480));      // the book opens
+        state.me = me;
         location.hash = nextPage();
       } catch (ex) { err.textContent = ex.status === 401 ? "That key wasn't accepted." : explainError(ex); }
       go.disabled = false;
-    } }, field("Setup key", input, "To see it, run this in the project folder: bash scripts/demo.sh token"), go),
+    } }, field("Setup key", input), go),
+    h("details", { class: "more" }, h("summary", {}, "Where do I find my key?"),
+      h("p", {}, "Run this in the project folder, then copy what it prints:"), h("p", {}, h("code", {}, "bash scripts/demo.sh token"))),
     h("details", { class: "more" }, h("summary", {}, "Use Google sign-in instead"),
       h("p", {}, "Google sign-in needs a free client ID that only you can create. The steps are in docs/google-sign-in.md. Then run:"),
       h("p", {}, h("code", {}, "bash scripts/demo.sh google")), h("p", { class: "small" }, "After that this key no longer signs anyone in."))];
   }
-  show(h("div", { class: "split" },
-    h("div", { class: "split-art" }, bill.slot, h("p", { class: "split-line" }, "That ₹49 wasn't there when you started.")),
-    h("section", { class: "split-form", "aria-labelledby": "h-in" }, h("h1", { id: "h-in" }, "Sign in"),
-      h("p", { class: "lede" }, "So your checks stay yours."), way, err)));
-  printBill(bill, 150);
+  const line = (name, sum, cls) => h("p", { class: cls }, h("span", {}, name), h("span", {}, sum));
+  const book = h("div", { class: "book", "aria-hidden": "true" }, h("div", { class: "leaf leaf-back" }),
+    h("div", { class: "leaf" }, h("strong", {}, "An example month"), line("Groceries", "₹230"), line("Dinner", "₹362"), line("Movie tickets", "₹561"), line("Added on top", "₹197", "leaf-mark")),
+    h("div", { class: "cover" }, h("span", {}, "Bill", h("br"), "book")));
+  const page = h("section", { class: "sign", "data-field": "pink", "aria-labelledby": "h-in" }, h("div", { class: "sign-in" },
+    h("div", {}, h("h1", { id: "h-in" }, "Open your bill book"), h("p", { class: "lede" }, "Your checks are kept here, and only you can read them."), way, err), book));
+  show(page);
+  animate(book, [{ transform: "translateY(80px) rotate(13deg)", opacity: 0 }, { transform: "rotate(3deg)", opacity: 1 }], { duration: 650 });
 }
 
 export function nextPage() {
@@ -95,6 +102,7 @@ export async function renderCheck() {
   const look = async () => {
     const text = box.value, turn = ++asked;
     tries.hidden = Boolean(text.trim());
+    if (example) example.hidden = tries.hidden;        // their own bill has the page to itself
     if (!text.trim()) { out.replaceChildren(); return; }
     let got;
     try { got = await api("/v1/bills/read", { method: "POST", body: { text } }); } catch (e) { if (e.status !== 401) out.replaceChildren(errorPanel(e)); return; }
@@ -106,22 +114,45 @@ export async function renderCheck() {
   };
   box.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(look, 300); });
   beforeLeaving(() => clearTimeout(timer));
-  show(h("section", { class: "band" }, h("div", { class: "page two" },
+  const example = !mine.bills.length && worked();
+  const clip = h("button", { type: "button", class: "secondary", onclick: async () => {
+    let text = "";
+    try { text = await navigator.clipboard.readText(); } catch { /* the browser said no, or can't */ }
+    if (text.trim()) fill(text.slice(0, 20000)); else { box.focus(); toast("Nothing came through. Click in the box and paste it there."); }
+  } }, "Paste what I copied");
+  const card = h("div", { class: "card" }, h("label", { for: "paste", class: "card-title" }, "Paste your cart or bill"), box, h("div", { class: "button-row paste-row" }, clip), tries, out);
+  // Text dragged in from another window lands in the box, and the card rises to meet it.
+  for (const [on, up] of [["dragenter", true], ["dragover", true], ["dragleave", false], ["drop", false]]) card.addEventListener(on, () => card.classList.toggle("over", up));
+  show(h("section", { class: "band", "data-field": "pink" }, h("div", { class: "page two" },
     h("div", { class: "band-words" }, h("h1", {}, "Is your cart charging you extra?"),
       h("p", { class: "lede" }, "Bring the bill from any shop, before you pay. We'll mark what was added and check the total."),
       h("ol", { class: "plain-steps" }, h("li", {}, "Open your cart or final bill in the shop."), h("li", {}, "Select everything on the page and copy it."), h("li", {}, "Paste it here."))),
-    h("div", { class: "card" }, h("label", { for: "paste", class: "card-title" }, "Paste your cart or bill"), box, tries, out))),
+    card)),
+    example,
     h("div", { class: "page two after-band" },
       h("section", { "aria-labelledby": "h-recent" }, h("h2", { id: "h-recent" }, "Your recent checks"),
         mine.bills.length ? [h("ul", { class: "rows" }, mine.bills.slice(0, 4).map(billRow)), h("p", {}, h("a", { href: "#/past" }, "See all past checks"))]
           : h("p", { class: "muted" }, "Bills you check will be listed here. Only you can see them.")),
-      h("section", { "aria-labelledby": "h-hand" }, h("h2", { id: "h-hand" }, "No bill handy?"),
-        h("p", {}, "Watch CheckoutLens walk through a shop we built, page by page, and find the trick planted in it."),
-        h("p", {}, h("a", { href: "#/demo" }, demos.audits.length ? "Try another demo shop" : "Try a demo shop")),
-        h("h2", {}, "Skip the copying"),
-        h("p", {}, "Add our button to Chrome. It reads the shop page you're on when you press it, and brings the bill here."),
-        h("p", {}, h("a", { href: "#/button" }, "Get the Chrome button")))));
+      h("section", { "aria-labelledby": "h-hand" }, h("h2", { id: "h-hand" }, "No bill handy?"), h("div", { class: "doors" },
+        h("a", { class: "door", href: "#/demo", "data-field": "orange" }, h("span", { class: "door-pic" }, shopFront()), h("strong", {}, demos.audits.length ? "Try another demo shop" : "Try a demo shop"),
+          h("span", {}, "Watch us walk through a shop we built and find the trick planted in it.")),
+        h("a", { class: "door", href: "#/button", "data-field": "cyan" }, h("span", { class: "door-pic" }, mark(58)), h("strong", {}, "Get the Chrome button"),
+          h("span", {}, "It reads the shop page you're on when you press it, and brings the bill here."))))));
 }
+
+// For someone's first visit: a finished check they can poke at before bringing their own.
+function worked() {
+  const bill = exampleBill("food");
+  onSeen(bill.slot, () => dealBill(bill));
+  return h("section", { class: "worked", "data-field": EXAMPLES.food.field, "aria-labelledby": "h-worked" }, h("div", { class: "page two" },
+    h("div", {}, h("h2", { id: "h-worked", class: "large" }, "Here's one we checked"), figures(bill.first, bill.total, "Cart said"),
+      splitBar([{ paise: bill.first, name: `${rupees(bill.first)}, the food`, text: "This is what was chosen." },
+        { paise: bill.total - bill.first, name: `${rupees(bill.total - bill.first)}, added on top`, text: "Delivery, a platform fee and packing. None can be taken off here, so compare the final price with picking it up yourself." }]),
+      h("p", { class: "small" }, "A made-up bill, to show how a check looks.")),
+    h("div", {}, pile(bill), bill.tell)));
+}
+
+const figures = (first, total, before) => h("div", { class: "said" }, h("div", {}, before, h("b", {}, rupees(first))), h("div", {}, "You pay", h("b", {}, rupees(total))));
 
 function linkAnswer(host, retry) {
   return h("div", {}, h("h2", {}, "Only you can open that cart"),
@@ -200,7 +231,12 @@ export async function renderBill(id) {
   try { r = await api(`/v1/bills/${encodeURIComponent(id)}`); } catch (e) { if (still() && e.status !== 401) show(errorPanel(e)); return; }
   if (!still()) return;
   setDisclaimer(r.disclaimer);
-  const bill = paperBill({ note: r.shop, lines: r.lines.map((l) => ({ ...l, amount: l.amount === "₹0" ? "Free" : l.amount })), total: r.total, heading: "h2" });
+  const why = [...r.concerns];         // one for each marked line, in the bill's order
+  const bill = paperBill({ note: r.shop, total: r.total, heading: "h2",
+    lines: r.lines.map((l) => { const c = l.marked && why.shift(); return { ...l, amount: l.amount === "₹0" ? "Free" : l.amount, tell: c && { title: `${c.label}, ${c.amount}`, what: `${c.what} ${c.advice}` } }; }),
+    rest: r.concerns.length ? h("p", {}, "Point at or tap a yellow line to see what it is.") : null });
+  const extra = r.first ? r.added_paise : r.concerns.reduce((n, c) => n + (toPaise(c.amount) || 0), 0);
+  const rest = r.total_paise - extra;
   const err = h("p", { class: "error", role: "alert" });
   const judged = h("div", { class: "verdict" });
   const thanks = (v) => h("p", {}, v === "right" ? "You marked this result as right. Thank you." : "You marked this result as wrong. The admin will read your note, but can't see your bill.");
@@ -221,20 +257,27 @@ export async function renderBill(id) {
     if (remove.dataset.sure) busy(remove, "Deleting…", () => api(`/v1/bills/${id}`, { method: "DELETE" }), err).then((d) => { if (d) { toast("Check deleted"); location.hash = "#/past"; } });
     else { remove.dataset.sure = "1"; remove.textContent = "Delete for good?"; }
   } }, "Delete this check");
-  show(h("div", { class: "page two result" },
-    h("div", {}, h("p", { class: "muted" }, `${r.shop}, ${when(r.created_at)}`), h("h1", {}, r.headline), h("p", { class: "lede" }, r.subline),
-      r.concerns.length > 0 && h("section", { "aria-labelledby": "h-added" }, h("h2", { id: "h-added" }, r.first ? "What was added" : "Extra charges"),
-        grouped(r.concerns).map((c) => h("article", { class: "concern" }, h("h3", {}, c.names), h("p", {}, c.what), h("p", {}, h("strong", {}, "Before you pay: "), c.advice.charAt(0).toLowerCase() + c.advice.slice(1))))),
-      r.noticed.length > 0 && h("section", { "aria-labelledby": "h-also" }, h("h2", { id: "h-also" }, "Also on those pages"),
-        r.noticed.map((n) => h("article", { class: "concern" }, h("h3", {}, n.title), h("p", {}, n.what), h("p", {}, h("strong", {}, "Before you pay: "), n.advice.charAt(0).toLowerCase() + n.advice.slice(1))))),
-      h("section", { "aria-labelledby": "h-sure" }, h("h2", { id: "h-sure" }, "How sure are we?"),
+  const kept = `Kept until ${new Date(r.expires_at).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}, only for you.`;
+  show(h("section", { class: "band result", "data-field": extra > 0 ? "pink" : "cyan" }, h("div", { class: "page two" },
+    h("div", {}, h("p", {}, `${r.shop}, ${when(r.created_at)}`), h("h1", {}, r.headline),
+      r.first && extra > 0 ? figures(r.first_paise, r.total_paise, "You saw") : h("p", { class: "lede" }, r.subline),
+      extra > 0 && rest > 0 && splitBar([
+        { paise: rest, name: `${rupees(rest)}, ${r.first ? "the first price" : "the rest"}`, text: r.first ? "What you were told at the start." : "What you chose, and anything we didn't mark." },
+        { paise: extra, name: `${rupees(extra)}, ${r.first ? "added since" : "extra charges"}`, text: r.concerns.length ? `${listed(r.concerns.map((c) => c.label))}.` : "We can't tell which line it is." }])),
+    h("div", { class: "result-bill" }, pile(bill), bill.tell, h("p", { class: "small kept" }, kept)))),
+    h("div", { class: "page two" },
+      h("div", {},
+        r.concerns.length > 0 && h("section", { "aria-labelledby": "h-added" }, h("h2", { id: "h-added" }, r.first ? "What was added" : "Extra charges"),
+          grouped(r.concerns).map((c) => h("article", { class: "concern" }, h("h3", {}, c.names), h("p", {}, c.what), h("p", {}, h("strong", {}, "Before you pay: "), c.advice.charAt(0).toLowerCase() + c.advice.slice(1))))),
+        r.noticed.length > 0 && h("section", { "aria-labelledby": "h-also" }, h("h2", { id: "h-also" }, "Also on those pages"),
+          r.noticed.map((n) => h("article", { class: "concern" }, h("h3", {}, n.title), h("p", {}, n.what), h("p", {}, h("strong", {}, "Before you pay: "), n.advice.charAt(0).toLowerCase() + n.advice.slice(1))))),
+        h("div", { class: "button-row after" }, h("a", { class: "button", href: "#/check" }, "Check another bill"), remove)),
+      h("div", {}, h("section", { "aria-labelledby": "h-sure" }, h("h2", { id: "h-sure" }, "How sure are we?"),
         r.notes.map((n) => h("p", {}, n)),
         r.adds_up && h("p", {}, r.tax_inside ? "The lines add up to the total. Tax was already inside the prices." : "The lines add up to the total."),
         h("p", {}, r.first ? r.pages_read ? "The first price is the one you confirmed, so that part depends on you." : "The first price is the one you typed, so that part depends on you." : "You didn't give a first price, so we can't say what was added later."),
         h("p", { class: "muted" }, r.pages_read ? "We saw each page once. That can't show whether a countdown was real, or who ticked a box." : "A pasted bill can't show whether a countdown was real, or whether something was ticked for you.")),
-      judged, err,
-      h("div", { class: "button-row after" }, h("a", { class: "button", href: "#/check" }, "Check another bill"), remove)),
-    h("div", { class: "panel" }, bill.slot, h("p", { class: "small" }, `Kept until ${new Date(r.expires_at).toLocaleDateString("en-IN", { day: "numeric", month: "long" })}, only for you.`))));
+        judged, err)));
   if (fresh === id) {
     fresh = null;
     printBill(bill, 200);
@@ -259,14 +302,11 @@ export async function renderPast() {
     else { wipe.dataset.sure = "1"; wipe.textContent = `Delete ${many(mine.bills.length, "bill")} for good?`; }
   } }, "Delete all my bills now");
   const tried = h("div", {}, checkList(demos.audits));
-  show(h("div", { class: "page" },
+  const { chart, table } = mine.bills.length ? billsTable(mine.bills) : {};
+  show(h("section", { class: "band", "data-field": "cyan" }, h("div", { class: "page two" }, h("div", {},
     mine.bills.length ? [h("h1", {}, sum, " in added charges this month"), h("p", { class: "lede" }, month.length > 1 ? `Found in ${hit} of the ${month.length} bills you checked.` : month.length ? "From the one bill you checked." : "You haven't checked a bill this month.")]
-      : [h("h1", {}, "Past checks"), h("p", { class: "lede" }, "You haven't checked a bill yet."), h("p", {}, h("a", { class: "button", href: "#/check" }, "Check a bill"))],
-    mine.bills.length > 0 && h("section", { class: "wide", tabindex: "0", role: "region", "aria-label": "Your bills" }, h("table", { class: "past" }, h("caption", { class: "sr" }, "Bills you checked"),
-      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Shop"), h("th", { scope: "col" }, "Checked"), h("th", { scope: "col" }, "What was added"), h("th", { scope: "col", class: "num" }, "Final bill"))),
-      h("tbody", {}, mine.bills.map((b) => h("tr", {}, h("th", { scope: "row" }, h("a", { href: `#/bill/${b.bill_id}` }, h("span", { class: "sweep" }, b.shop))), h("td", {}, dayName(b.created_at)),
-        h("td", {}, b.added_paise ? h("span", { class: "marked" }, b.added.length ? `${rupees(b.added_paise)}, ${listed(b.added.map((x) => x.toLowerCase()))}` : rupees(b.added_paise))
-          : b.compared ? "Nothing" : b.added.length ? `Extra charges: ${listed(b.added.map((x) => x.toLowerCase()))}` : "No extra charges"), h("td", { class: "num" }, rupees(b.total_paise))))))),
+      : [h("h1", {}, "Past checks"), h("p", { class: "lede" }, "You haven't checked a bill yet."), h("p", {}, h("a", { class: "button", href: "#/check" }, "Check a bill"))]), chart || h("div", { class: "door-pic" }, icon("past", 150)))),
+    h("div", { class: "page" }, table,
     mine.bills.length > 0 && h("p", { class: "muted" }, `Bills are deleted after ${mine.kept_days} days. `, wipe),
     demos.audits.length > 0 && h("section", { "aria-labelledby": "h-demos" }, h("h2", { id: "h-demos" }, "Demo shops you tried"), tried)));
   if (added) countTo(sum, 0, added, rupees);
@@ -280,6 +320,34 @@ export async function renderPast() {
     if (live(now)) state.poll = setTimeout(refresh, 5000);
   };
   if (live(demos.audits)) state.poll = setTimeout(refresh, 5000);
+}
+
+// The bills as bars above and rows below. Pointing at either one picks out the other.
+function billsTable(bills) {
+  const note = h("p", { class: "chart-note" });
+  const rows = bills.map((b) => h("tr", { onclick: (e) => { if (!e.target.closest("a")) location.hash = `#/bill/${b.bill_id}`; }, onpointerenter: () => point(b), onpointerleave: () => point(null) },
+    h("th", { scope: "row" }, h("a", { href: `#/bill/${b.bill_id}` }, h("span", { class: "sweep" }, b.shop))), h("td", {}, dayName(b.created_at)),
+    h("td", {}, b.added_paise ? h("span", { class: "marked" }, b.added.length ? `${rupees(b.added_paise)}, ${listed(b.added.map((x) => x.toLowerCase()))}` : rupees(b.added_paise))
+      : b.compared ? "Nothing" : b.added.length ? `Extra charges: ${listed(b.added.map((x) => x.toLowerCase()))}` : "No extra charges"), h("td", { class: "num" }, rupees(b.total_paise))));
+  const last = bills.slice(0, 12).reverse(), top = Math.max(...last.map((b) => b.total_paise), 1);
+  const bars = last.map((b) => {
+    const part = h("i"), bar = h("span", { onpointerenter: () => point(b), onpointerleave: () => point(null), onclick: () => { location.hash = `#/bill/${b.bill_id}`; } }, part);
+    bar.style.height = `${Math.max(6, (b.total_paise / top) * 100)}%`;
+    part.style.height = `${Math.min(100, (b.added_paise / Math.max(b.total_paise, 1)) * 100)}%`;
+    return bar;
+  });
+  const point = (b) => {
+    rows.forEach((r, i) => r.classList.toggle("pointed", bills[i] === b));
+    bars.forEach((r, i) => r.classList.toggle("pointed", last[i] === b));
+    note.textContent = b ? `${b.shop}, ${dayName(b.created_at)}: ${rupees(b.total_paise)}, ${b.added_paise ? `${rupees(b.added_paise)} of it added` : "nothing added that we know of"}.`
+      : last.length > 1 ? `Your last ${last.length} bills, oldest first. Yellow is what was added.` : "Yellow is what was added.";
+  };
+  point(null);
+  bars.forEach((b, i) => animate(b, [{ transform: "scaleY(0)" }, {}], { duration: 520, delay: 120 + i * 50 }));
+  // The table below holds the same facts, so the drawing is left out for screen readers.
+  return { chart: h("div", { "aria-hidden": "true" }, h("div", { class: "bills-chart" }, bars), note),
+    table: h("section", { class: "wide", tabindex: "0", role: "region", "aria-label": "Your bills" }, h("table", { class: "past" }, h("caption", { class: "sr" }, "Bills you checked"),
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Shop"), h("th", { scope: "col" }, "Checked"), h("th", { scope: "col" }, "What was added"), h("th", { scope: "col", class: "num" }, "Final bill"))), h("tbody", {}, rows))) };
 }
 
 // ---------- demo shops ----------
@@ -307,13 +375,13 @@ export async function renderDemo() {
     if (!scenario || !devices.length) { err.textContent = scenario ? "Choose at least one screen size." : "Choose a shop first."; return; }
     const id = await busy(go, "Starting…", () => startDemo(target.id, scenario, devices), err);
     if (id) location.hash = `#/audit/${id}`;
-  } }, h("fieldset", { class: "shops" }, h("legend", {}, "Pick a demo shop"), featured.map((s, i) => h("label", {}, h("input", { type: "radio", name: "shop", value: s.id, checked: i === 0 }), h("span", { class: "sweep" }, s.title)))),
+  } }, h("fieldset", { class: "shops" }, h("legend", {}, "Pick a demo shop"), h("div", { class: "street" }, featured.map((s, i) => h("label", { class: "shopfront" }, h("input", { type: "radio", name: "shop", value: s.id, checked: i === 0 }), shopFront(), h("span", {}, s.title))))),
     h("details", { class: "more" }, h("summary", {}, "More choices"), rest.length > 0 && [h("label", { for: "more" }, `Another demo shop (${rest.length})`), more],
       h("fieldset", {}, h("legend", {}, "Screen sizes"), Object.keys(DEVICE_NAMES).map((d) => h("label", { class: "check" }, h("input", { type: "checkbox", name: "device", value: d, checked: true }), deviceName(d))))), go, err);
-  show(h("div", { class: "page two" },
-    h("div", {}, h("h1", {}, "Watch it shop"), h("p", { class: "lede" }, "We built these shops and planted a trick in most of them. CheckoutLens walks through one like a shopper, in a real browser, and stops before paying."),
-      target ? form : h("p", {}, "The demo shops aren't switched on. Run bash scripts/demo.sh in the project folder, then reload.")),
-    h("section", { "aria-labelledby": "h-tried" }, h("h2", { id: "h-tried" }, "Shops you tried"), past.audits.length ? checkList(past.audits) : h("p", { class: "muted" }, "They will be listed here."))));
+  show(h("section", { class: "band", "data-field": "orange" }, h("div", { class: "page" }, h("h1", {}, "Watch it shop"),
+    h("p", { class: "lede" }, "We built these shops and planted a trick in most of them. CheckoutLens walks through one like a shopper, in a real browser, and stops before paying."),
+    target ? form : h("p", {}, "The demo shops aren't switched on. Run bash scripts/demo.sh in the project folder, then reload."))),
+    h("div", { class: "page" }, h("section", { "aria-labelledby": "h-tried" }, h("h2", { id: "h-tried" }, "Shops you tried"), past.audits.length ? checkList(past.audits) : h("p", { class: "muted" }, "They will be listed here."))));
 }
 
 // ---------- accuracy ----------
@@ -406,7 +474,7 @@ function twoShops(all) {
       await follow(ids);
     } catch (e) { fail(e); }
   } }, "Check both shops now");
-  return h("section", { class: "band", "aria-labelledby": "h-two" }, h("div", { class: "page" }, h("h2", { id: "h-two", class: "large" }, "Two shops, the same fee. Can it tell them apart?"),
+  return h("section", { class: "band", "data-field": "cyan", "aria-labelledby": "h-two" }, h("div", { class: "page" }, h("h2", { id: "h-two", class: "large" }, "Two shops, the same fee. Can it tell them apart?"),
     h("p", { class: "lede" }, "This isn't a recording. Press the button and it shops both, in a real browser, while you watch. It usually takes under a minute."),
     h("div", { class: "shops-two" }, cards.map((c) => h("article", { class: "card" }, h("h3", {}, c.name), h("p", {}, c.what), h("span", { class: "shop-track" }, c.bar), c.status))), go, err));
 }
@@ -431,11 +499,11 @@ export async function renderAccuracy() {
   const stored = Object.entries(data.splits).filter(([, s]) => s);
   const judged = real ? real.right + real.wrong : 0;
   const holder = h("div", {});
-  show(h("div", { class: "page two" },
+  show(h("section", { class: "band", "data-field": "violet" }, h("div", { class: "page two" },
     h("div", {}, h("h1", {}, `It caught ${found} of ${of} real shop tricks`), h("p", { class: "lede" }, "Each square is a real message that university researchers collected from shopping sites. Yellow means we caught it."),
       h("p", {}, `We also showed it ${w[0].negative} ordinary shop sentences. It raised ${w[0].false_alarms ? many(w[0].false_alarms, "false alarm") : "no false alarms"}.`),
-      h("p", { class: "muted" }, "The messages are in English, from 2018 and 2019. Newer tricks may be harder to catch.")),
-    h("div", {}, kinds.map(([p, m]) => h("section", { class: "kind" }, h("h2", {}, `${PLAIN_CHECKS[p]}: ${m.found} of ${m.positive}`), squares(m.found, m.positive, 12))))), holder,
+      h("p", {}, "The messages are in English, from 2018 and 2019. Newer tricks may be harder to catch.")),
+    h("div", {}, kinds.map(([p, m]) => h("section", { class: "kind" }, h("h2", {}, `${PLAIN_CHECKS[p]}: ${m.found} of ${m.positive}`), squares(m.found, m.positive, 12)))))), holder,
     h("div", { class: "page two" },
       h("section", { "aria-labelledby": "h-real" }, h("h2", { id: "h-real" }, "On real bills"),
         judged ? h("p", {}, `People have judged ${many(judged, "real bill")} so far: ${real.right} right, ${real.wrong} wrong. ${judged < 30 ? "That is too few to turn into a percentage." : ""}`)
@@ -448,7 +516,7 @@ export async function renderAccuracy() {
       stored.map(([split, s]) => h("section", { class: "wide", tabindex: "0", role: "region", "aria-labelledby": `h-${split}` }, h("h2", { id: `h-${split}` }, (SPLITS[split] || [split])[0]), h("p", { class: "small" }, (SPLITS[split] || ["", ""])[1]),
         h("p", { class: "small" }, `${s.scenarios} scenarios on ${s.devices.length} devices, detector ${s.detector_version}, run ${when(s.created_at)}.`), evalTable(s))))));
   if (state.me) holder.append(...present([tryMessage(), twoShops(shops.scenarios)]));
-  else holder.append(h("section", { class: "band" }, h("div", { class: "page" }, h("h2", { class: "large" }, "See it work, live"), h("p", { class: "lede" }, "Sign in to test it with your own words, and to watch it check two shops side by side."), h("p", {}, h("a", { class: "button big", href: "#/sign-in" }, "Sign in")))));
+  else holder.append(h("section", { class: "band", "data-field": "cyan" }, h("div", { class: "page" }, h("h2", { class: "large" }, "See it work, live"), h("p", { class: "lede" }, "Sign in to test it with your own words, and to watch it check two shops side by side."), h("p", {}, h("a", { class: "button big", href: "#/sign-in" }, "Sign in")))));
 }
 
 // ---------- admin ----------

@@ -5,5 +5,5 @@
   try { saved = localStorage.getItem("cl.theme"); } catch { /* storage switched off */ }
   const dark = saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.querySelector("meta[name=theme-color]").content = dark ? "#12162b" : "#ffffff";
+  document.querySelector("meta[name=theme-color]").content = dark ? "#0d0b0c" : "#ffffff";
 })();

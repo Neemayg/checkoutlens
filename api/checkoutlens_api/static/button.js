@@ -22,13 +22,12 @@ export async function renderButton() {
   const still = here();
   const has = await askButton("hello", 400);
   if (!still()) return;
-  show(h("div", { class: "page" },
-    h("div", { class: "two button-top" },
+  show(h("section", { class: "band", "data-field": "cyan" }, h("div", { class: "page two button-top" },
       h("div", {}, h("h1", {}, "Check a bill without copying it"),
         h("p", { class: "lede" }, "Our Chrome button reads the shop page you're on when you press it, and brings the bill here."),
         has && h("p", { class: "ready", role: "status" }, "The button is in this Chrome. You're ready.")),
-      chromePicture()),
-    h("div", { class: "two button-how" },
+      chromePicture())),
+    h("div", { class: "page" }, h("div", { class: "two" },
       h("section", { "aria-labelledby": "h-add" }, h("h2", { id: "h-add" }, has ? "How it was added" : "Add it to Chrome"),
         h("ol", { class: "plain-steps" },
           step("In Chrome, open ", h("code", {}, "chrome://extensions")),
@@ -66,7 +65,7 @@ export async function renderFromButton() {
   try { read = await api("/v1/pages/read", { method: "POST", body: { pages: got.pages } }); } catch (e) { if (still() && e.status !== 401) show(errorPanel(e)); return; }
   if (!still()) return;
   const first = got.pages.length === 1 ? "the page" : `the ${got.pages.length} pages`;
-  show(h("section", { class: "band" }, h("div", { class: "page two" },
+  show(h("section", { class: "band", "data-field": "pink" }, h("div", { class: "page two" },
     h("div", { class: "band-words" }, h("h1", {}, "Here's the bill from your shop"),
       h("p", { class: "lede" }, `This comes from ${first} you read on ${got.host}. Check it against the shop before you go on.`),
       read.notes.map((n) => h("p", {}, n))),

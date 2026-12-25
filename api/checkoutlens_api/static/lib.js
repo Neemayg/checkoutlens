@@ -89,11 +89,18 @@ export function leave() {
   cleanUp = [];
 }
 
+// The header takes the colour of whatever the page starts with.
+export function paintBar() {
+  const field = main.firstElementChild?.dataset.field || main.querySelector(".landing > [data-field]")?.dataset.field;
+  if (field) document.body.dataset.field = field; else delete document.body.dataset.field;
+}
+
 let turning = null;        // the newest page change
 export function show(...nodes) {
   clearTimeout(state.waiting);
   const put = () => {
     main.replaceChildren(...present(nodes));
+    paintBar();
     if (state.moved) { main.focus({ preventScroll: true }); scrollTo(0, 0); }
   };
   if (state.moved && document.startViewTransition && !calm()) {
@@ -205,10 +212,21 @@ export const errorPanel = (err) => h("p", { class: "error page", role: "alert" }
 
 // ---------- the paper bill ----------
 
-// lines: [{ label, amount, marked }]. The marked ones get the highlighter.
-export function paperBill({ title = "Your bill", note, lines, total, heading = "p" }) {
-  const rows = lines.map((l) => h("li", { class: l.marked ? "paper-row marked-row" : "paper-row" },
-    h("span", {}, l.label), h("span", {}, l.amount), l.marked && h("span", { class: "sr" }, "(added)")));
+// lines: [{ label, amount, marked, tell }]. The marked ones get the highlighter. A line with `tell`
+// ({ title, what, act }) can be pointed at, tapped or tabbed to, and explains itself under the bill;
+// `rest` is what stands there until then.
+export function paperBill({ title = "Your bill", note, lines, total, rest, heading = "p" }) {
+  const tell = rest && h("div", { class: "tell", "aria-live": "polite" }, rest);
+  const rows = lines.map((l) => {
+    const words = [h("span", {}, l.label), h("span", {}, l.amount), l.marked && h("span", { class: "sr" }, "(added)")];
+    const say = () => {
+      rows.forEach((r) => r.classList.toggle("pointed", r === row));
+      tell.replaceChildren(h("p", {}, h("strong", {}, l.tell.title)), h("p", {}, l.tell.what, l.tell.act && [" ", l.tell.act(row, say)]));
+    };
+    const row = h("li", { class: l.marked ? "paper-row marked-row" : "paper-row" },
+      l.tell ? h("button", { type: "button", class: "line", onpointerenter: say, onfocus: say, onclick: say }, words) : words);
+    return row;
+  });
   const sum = h("span", { class: "paper-sum" }, total);
   const paper = h("div", { class: "paper" },
     h(heading, { class: "paper-title" }, title), note && h("p", { class: "paper-note" }, note),
@@ -217,11 +235,30 @@ export function paperBill({ title = "Your bill", note, lines, total, heading = "
   slot.addEventListener("pointermove", (e) => {
     if (calm() || e.pointerType === "touch") return;
     const r = slot.getBoundingClientRect();
-    paper.style.setProperty("--ry", `${((e.clientX - r.left) / r.width - 0.5) * 9}deg`);
-    paper.style.setProperty("--rx", `${(0.5 - (e.clientY - r.top) / r.height) * 7}deg`);
+    paper.style.setProperty("--ry", `${((e.clientX - r.left) / r.width - 0.5) * 11}deg`);
+    paper.style.setProperty("--rx", `${(0.5 - (e.clientY - r.top) / r.height) * 8}deg`);
   });
   slot.addEventListener("pointerleave", () => { paper.style.removeProperty("--ry"); paper.style.removeProperty("--rx"); });
-  return { slot, paper, rows, sum };
+  return { slot, paper, rows, sum, tell };
+}
+
+// The bill lying on a small pile of others.
+export const pile = (bill) => h("div", { class: "pile" }, h("span", { class: "under" }), h("span", { class: "under" }), bill.slot);
+
+// One bar cut into what was there at first and what came on top. parts: [{ paise, name, text }].
+export function splitBar(parts, at = parts.length - 1) {
+  const note = h("p", { class: "split-note", "aria-live": "polite" });
+  const say = (i) => {
+    note.replaceChildren(h("strong", {}, `${parts[i].name}. `), parts[i].text);
+    buttons.forEach((b, n) => b.setAttribute("aria-pressed", String(n === i)));
+  };
+  const buttons = parts.map((p, i) => {
+    const b = h("button", { type: "button", "aria-label": p.name, onpointerenter: () => say(i), onfocus: () => say(i), onclick: () => say(i) });
+    b.style.flexGrow = String(p.paise);
+    return b;
+  });
+  say(at);
+  return h("div", {}, h("div", { class: "split-bar", role: "group", "aria-label": "What makes up the bill" }, buttons), note);
 }
 
 // The bill comes up out of the slot line by line, then the highlighter crosses the added lines.
@@ -239,3 +276,12 @@ export function swipe(row, delay = 0, duration = 520) {
   return calm() ? null : row.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }],
     { pseudoElement: "::before", duration, delay, fill: "backwards", easing: "cubic-bezier(.6,0,.3,1)" });
 }
+
+// Buttons fill from the spot where the pointer came in, so it feels like the ink follows the hand.
+addEventListener("pointerover", (e) => {
+  const b = e.target.closest?.("button, .button");
+  if (!b || b.contains(e.relatedTarget)) return;
+  const r = b.getBoundingClientRect();
+  b.style.setProperty("--x", `${e.clientX - r.left}px`);
+  b.style.setProperty("--y", `${e.clientY - r.top}px`);
+});

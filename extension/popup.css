@@ -1,7 +1,7 @@
 /* The same bill book as CheckoutLens itself: pink copy, white slip, carbon-blue ink. */
 @font-face { font-family: "Anek Latin"; src: url(fonts/anek-latin.woff2) format("woff2"); font-weight: 100 800; font-stretch: 75% 125%; }
 :root { color-scheme: light dark; --page: #fff; --ink: #1a1f3a; --dim: #565d7e; --act: #2b3fb0; --act-deep: #1c2b85; --onact: #fff; --pink: #f8c6d0; --pinkink: #1a1f3a; }
-@media (prefers-color-scheme: dark) { :root { --page: #12162b; --ink: #eef0fb; --dim: #a9b0d0; --act: #a9b8ff; --act-deep: #c9d3ff; --onact: #12162b; --pink: #5c2b47; --pinkink: #fff; } }
+@media (prefers-color-scheme: dark) { :root { --page: #0d0b0c; --ink: #f7f0e8; --dim: #b9aca8; --act: #ffd9a0; --act-deep: #fff0d8; --onact: #1c1012; --pink: #2f0f18; --pinkink: #f7f0e8; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { width: 320px; margin: 0; background: var(--page); color: var(--ink); font: 16px/1.4 "Anek Latin", system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
