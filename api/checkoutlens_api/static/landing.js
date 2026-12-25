@@ -39,9 +39,11 @@ function film(page, bill, panel) {
   const run = (el, frames, more = {}) => { const a = el.animate(frames, { duration: FILM_MS, fill: "both", easing: "linear", ...more }); all.push(a); return a; };
   const soft = "cubic-bezier(.65,0,.2,1)", snap = "cubic-bezier(.2,1.3,.4,1)";
 
-  // The pink room fills the window, then folds down to the panel behind the bill.
-  const shut = `inset(${hole.top}px ${innerWidth - hole.right}px ${Math.max(0, innerHeight - hole.bottom)}px ${hole.left}px)`;
-  run(stage, [{ clipPath: "inset(0)", offset: 0 }, { clipPath: "inset(0)", offset: T(4900), easing: soft }, { clipPath: shut, offset: T(5900) }, { clipPath: shut, offset: 1 }]);
+  // The pink room fills the window, then folds down to the panel behind the bill. Everything in the
+  // film moves by transform or opacity alone: anything else is redrawn on every frame.
+  const full = "translate(0px, 0px) scale(1, 1)";
+  const folded = `translate(${hole.left}px, ${hole.top}px) scale(${hole.width / stage.offsetWidth}, ${hole.height / stage.offsetHeight})`;
+  run(stage, [{ transform: full, offset: 0 }, { transform: full, offset: T(4900), easing: soft }, { transform: folded, offset: T(5900) }, { transform: folded, offset: 1 }]);
   // The camera.
   run(bill.slot, [
     { transform: at(big * 1.06, X, Y), offset: 0 }, { transform: at(big, X, Y), offset: T(2500), easing: soft },
@@ -68,7 +70,7 @@ function film(page, bill, panel) {
   line(saw, 1000, 4700);
   line(pay, 2350, 4850);
   const count = setTimeout(() => countTo(amount, 23900, 28800, rupees, 700), 2700);
-  all.push(amount.animate([{ backgroundSize: "0% 100%" }, { backgroundSize: "0% 100%", offset: T(3500), easing: soft }, { backgroundSize: "100% 100%", offset: T(4000) }, { backgroundSize: "100% 100%" }], { duration: FILM_MS, fill: "both" }));
+  run(amount, [{ transform: "scaleX(0)", offset: 0 }, { transform: "scaleX(0)", offset: T(3500), easing: soft }, { transform: "scaleX(1)", offset: T(4000) }, { transform: "scaleX(1)", offset: 1 }], { pseudoElement: "::before" });
   // The page arrives, headline first.
   [document.getElementById("bar"), ...page.querySelectorAll("[data-arrive]")].forEach((el, i) => run(el, [
     { opacity: 0, transform: "translateY(24px)", offset: 0 }, { opacity: 0, transform: "translateY(24px)", offset: T(5100 + i * 110), easing: EASE },

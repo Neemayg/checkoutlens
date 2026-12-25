@@ -159,13 +159,14 @@ legend { font-weight: 700; padding: 0; margin-bottom: .5rem; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.75rem; margin-top: 1.75rem; }
 .actions .link { text-decoration: underline; text-underline-offset: 4px; color: var(--act); }
 .filming { overflow: hidden; }
-.film-stage { position: fixed; inset: 0; z-index: 10; background: var(--pink); }
+.film-stage { position: fixed; inset: 0; z-index: 10; background: var(--pink); transform-origin: 0 0; }
 .filming .hero-words { position: relative; z-index: 11; }
 .film-words { position: fixed; z-index: 13; left: 7vw; top: 50%; transform: translateY(-50%); color: var(--pinkink); font-size: clamp(1.6rem, 3vw, 2.8rem); font-weight: 700; font-stretch: 112%; pointer-events: none; }
 .film-words p { margin: 0 0 1.5rem; }
 .film-words strong { display: block; width: fit-content; font-size: 2.9em; line-height: 1; font-weight: 780; font-stretch: 122%; letter-spacing: -.02em; }
-.film-pay { padding: 0 .12em; margin-left: -.12em; background: linear-gradient(var(--mark), var(--mark)) no-repeat left / 0 100%; }
-:root[data-theme="dark"] .film-pay { background-image: linear-gradient(#a3365f, #a3365f); }
+.film-pay { position: relative; isolation: isolate; padding: 0 .12em; margin-left: -.12em; }
+.film-pay::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--mark); transform-origin: left; }
+:root[data-theme="dark"] .film-pay::before { background: #a3365f; }
 .film-skip { position: fixed; z-index: 14; right: 1.5rem; bottom: 1.5rem; background: transparent; color: var(--pinkink); border-color: var(--pinkink); }
 .film-skip:hover { background: transparent; color: var(--pinkink); border-color: var(--pinkink); text-decoration: underline; }
 .how { max-width: 1200px; margin: 0 auto; padding: 4rem 2rem; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem 4rem; align-items: center; }

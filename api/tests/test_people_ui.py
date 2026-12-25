@@ -115,6 +115,22 @@ def test_the_opening_film_plays_once_can_be_skipped_and_leaves_the_page_whole(
         ctx.close()
 
 
+def test_the_film_moves_only_what_the_graphics_chip_can_move(
+        browser: Browser, site: tuple[str, Google]) -> None:
+    """Anything but transform and opacity is redrawn on every frame, which is felt as lag."""
+    base, google = site
+    ctx, pg, _ = _open(browser, google, reduced_motion="no-preference")
+    try:
+        pg.goto(f"{base}/ui/")
+        pg.locator(".film-stage").wait_for(state="attached")
+        moved = pg.evaluate("""[...new Set(document.getAnimations()
+            .flatMap(a => a.effect.getKeyframes()).flatMap(k => Object.keys(k)))]
+            .filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)).sort()""")
+        assert moved == ["opacity", "transform"]
+    finally:
+        ctx.close()
+
+
 def test_no_film_for_people_who_asked_for_less_motion(browser: Browser,
                                                       site: tuple[str, Google]) -> None:
     base, google = site
