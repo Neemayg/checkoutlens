@@ -89,6 +89,7 @@ export function leave() {
   cleanUp = [];
 }
 
+let turning = null;        // the newest page change
 export function show(...nodes) {
   clearTimeout(state.waiting);
   const put = () => {
@@ -96,7 +97,10 @@ export function show(...nodes) {
     if (state.moved) { main.focus({ preventScroll: true }); scrollTo(0, 0); }
   };
   if (state.moved && document.startViewTransition && !calm()) {
-    const moving = document.startViewTransition(() => { put(); state.moved = false; });
+    const root = document.documentElement;
+    root.classList.add("turning");
+    const moving = turning = document.startViewTransition(() => { put(); state.moved = false; });
+    moving.finished.finally(() => { if (turning === moving) root.classList.remove("turning"); }).catch(() => {});
     moving.ready.catch(() => {});       // a second page change simply replaces the first
     moving.finished.catch(() => {});
   } else { put(); state.moved = false; }

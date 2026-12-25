@@ -128,6 +128,41 @@ def test_on_a_phone_the_tabs_sit_at_the_bottom_with_every_page_in_reach(
         ctx.close()
 
 
+@pytest.mark.parametrize("size", [(1280, 860), (390, 844)])
+def test_no_press_is_lost_while_something_is_moving(
+        browser: Browser, site: tuple[str, Google], size: tuple[int, int]) -> None:  # noqa: F811
+    """While one page gives way to the next, the browser holds back clicks unless told not to."""
+    base, google = site
+    ctx, pg, problems = _open(browser, google, "boss@example.com", reduced_motion="no-preference",
+                              viewport={"width": size[0], "height": size[1]})
+    try:
+        _enter(pg, base)
+        pg.wait_for_timeout(600)
+
+        def middle(where: str, n: int) -> tuple[float, float]:
+            box = pg.locator(where).nth(n).bounding_box()
+            assert box is not None
+            return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        tabs = [middle("#nav .tabs a", i) for i in range(5)]
+        theme = middle("#theme", 0)
+        pg.evaluate("""() => { window.heard = { theme: 0, tab: 0 };
+          addEventListener('click', (e) => { if (e.target.closest('#theme')) heard.theme += 1;
+            if (e.target.closest('.tabs a')) heard.tab += 1; }, true); }""")
+        for _ in range(8):
+            pg.mouse.click(*theme)
+            pg.wait_for_timeout(120)
+        for i in range(15):
+            pg.mouse.click(*tabs[(i * 2 + 1) % 5])
+            pg.wait_for_timeout(120)
+        assert pg.evaluate("heard") == {"theme": 8, "tab": 15}
+        pg.wait_for_function("document.body.dataset.page === 'admin'")
+        assert pg.evaluate("document.documentElement.dataset.theme") == "light"
+        pg.wait_for_function("!document.documentElement.classList.contains('theming')")
+        assert not problems
+    finally:
+        ctx.close()
+
+
 def test_page_files_are_checked_not_downloaded_again(
         browser: Browser, site: tuple[str, Google]) -> None:  # noqa: F811
     base, google = site

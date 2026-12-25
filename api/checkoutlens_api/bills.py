@@ -65,9 +65,19 @@ def rupees(paise: int) -> str:
     return ("−" if paise < 0 else "") + "₹" + text + (f".{cents:02d}" if cents else "")
 
 
+# Control characters, marks that reverse the reading order, and halves of a character. None can
+# be seen, and the database refuses two of the three. Joiners stay: Indian scripts need them.
+HIDDEN_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u200b\u200e\u200f\u202a-\u202e"
+                       r"\u2066-\u2069\ufeff\ud800-\udfff]")
+
+
+def plain(text: str) -> str:
+    return HIDDEN_RE.sub("", text)
+
+
 def clean(label: str, limit: int = 80) -> str:
     """A label fit to keep: personal details out, white space tidy, bounded."""
-    text = redact_text(" ".join(label.split())).replace(REDACTED, "").strip(" ,:;-–|")
+    text = redact_text(" ".join(plain(label).split())).replace(REDACTED, "").strip(" ,:;-–|")
     return text[:limit].strip()
 
 
@@ -160,7 +170,7 @@ def read(text: str) -> dict[str, Any]:
     """The lines found in a pasted page, for the person to confirm. Not stored."""
     lines: list[Line] = []
     total: int | None = None
-    for label, amounts in _rows(text[:MAX_TEXT]):
+    for label, amounts in _rows(plain(text[:MAX_TEXT])):
         kind, paise = _kind(label), _pay(label, amounts)
         if kind == "item" and paise < 0:
             kind = "discount"                       # "Promotion applied  −₹40"

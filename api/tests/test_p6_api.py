@@ -194,6 +194,14 @@ def test_routes_take_ids_not_urls(client: TestClient) -> None:
 
 # ---------------- report ----------------
 
+def test_a_review_note_with_a_hidden_character_is_saved(client: TestClient,
+                                                        seeded: dict[str, Any]) -> None:
+    [f] = client.get(f"/v1/audits/{seeded['run_id']}/report", headers=AUTH).json()["findings"]
+    r = client.post(f"/v1/findings/{f['finding_id'].removeprefix('fnd_')}/reviews", headers=AUTH,
+                    json={"decision": "agree_observed", "note": "seen\x00 twice"})
+    assert r.status_code == 201 and r.json()["note"] == "seen twice", r.text
+
+
 def test_report_shape_disclaimer_evidence_and_guard_panel(client: TestClient,
                                                           seeded: dict[str, Any]) -> None:
     r = client.get(f"/v1/audits/{seeded['run_id']}/report", headers=AUTH)

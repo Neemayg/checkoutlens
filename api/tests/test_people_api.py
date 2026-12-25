@@ -211,6 +211,23 @@ def test_pages_from_the_chrome_button_become_a_bill(app: Any, google: Google) ->
     assert c.post("/v1/pages/read", json={"pages": []}, headers=OURS).status_code == 422
 
 
+@pytest.mark.parametrize("odd", ["\x00", "\u202e", "\ud800", "\x1b[31m"])
+def test_hidden_characters_never_stop_a_bill_being_saved(app: Any, google: Google,
+                                                         odd: str) -> None:
+    c, _ = _sign_in(app, google)
+    lines = [{**BILL["lines"][0], "label": f"Be{odd}ll"}, *BILL["lines"][1:]]
+    r = c.post("/v1/bills", content=json.dumps({**BILL, "shop": f"Sh{odd}op", "lines": lines}),
+               headers={**OURS, "Content-Type": "application/json"})
+    assert r.status_code in (201, 422), r.status_code
+    if r.status_code == 201:
+        assert odd not in json.dumps(c.get("/v1/bills").json(), ensure_ascii=False)
+    r = c.post("/v1/bills/read", content=json.dumps({"text": f"Be{odd}ll ₹5\nTotal ₹5"}),
+               headers={**OURS, "Content-Type": "application/json"})
+    assert r.status_code in (200, 422)
+    if r.status_code == 200:
+        assert [x["paise"] for x in r.json()["lines"]] == [500]
+
+
 # ---------------- whose is it ----------------
 
 def test_people_see_only_their_own_checks(app: Any, google: Google,

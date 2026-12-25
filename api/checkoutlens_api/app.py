@@ -34,6 +34,7 @@ from typing import Annotated, Any, Literal
 
 import psycopg
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from psycopg.rows import dict_row
@@ -43,7 +44,7 @@ from checkoutlens_core.constants import DISCLAIMER
 from checkoutlens_worker import queue
 from checkoutlens_worker.scenario_ids import SCENARIO_JOURNEY_ID
 
-from . import accounts, people, shop_names, story
+from . import accounts, bills, people, shop_names, story
 from . import report as rpt
 from .accounts import OPERATOR, SESSION_COOKIE, Viewer
 from .clientip import client_key, parse_trusted
@@ -507,7 +508,7 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     def add_review(finding_id: int, body: ReviewRequest, conn: ConnRW,
                    who: Who) -> dict[str, Any]:
         reviewer = "admin" if who.admin else "shopper"
-        note = (body.note or "").strip() or None
+        note = bills.plain(body.note or "").strip() or None
         if note and rpt.WORD_RE.search(note):
             raise HTTPException(422, "the note uses wording reports never contain "
                                      "(legal conclusions); describe what the evidence shows")
@@ -530,6 +531,14 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
     @app.exception_handler(psycopg.OperationalError)
     def db_down(_: Request, __: psycopg.OperationalError) -> JSONResponse:
         return JSONResponse({"detail": "database unavailable"}, status_code=503)
+
+    @app.exception_handler(RequestValidationError)
+    def refused(_: Request, exc: RequestValidationError) -> JSONResponse:
+        """What was wrong and where, without sending back what was typed."""
+        return JSONResponse({"detail": [
+            {"type": e["type"], "msg": bills.plain(e["msg"]),
+             "loc": [bills.plain(x) if isinstance(x, str) else x for x in e["loc"]]}
+            for e in exc.errors()]}, status_code=422)
 
     people.add_routes(app, cfg=cfg, swap=swap, viewer=auth, check_key=check_key, db=db, db_rw=db_rw)
 

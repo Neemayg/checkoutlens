@@ -24,6 +24,8 @@ from . import bills
 
 MAX_PAGES = 8
 CART_RE = re.compile(r"\b(?:cart|bag|basket)\b|कार्ट", re.IGNORECASE)
+# No price is written with this many digits; such rows are not bill lines, and reading them is slow.
+ENDLESS_RE = re.compile(r"(?:\d\D{0,2}){40}")
 CHARGES = ("fee", "delivery", "tax", "addon")
 
 
@@ -68,13 +70,17 @@ class Page(Strict):
     texts: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=60)
     unread: bool = False
 
+    def rows(self) -> list[Amount]:
+        return [a for a in self.amounts
+                if not any(ENDLESS_RE.search(t) for t in (a.amount_text, a.label, a.row_text))]
+
     def extract(self) -> PageExtract:
         """The same structure the demo-shop checks work from. Only visible things are sent."""
         def shown(rows: list[Any]) -> list[dict[str, Any]]:
             return [{**r.model_dump(), "visible": True} for r in rows]
         return extract_page({"dom": {
             "headings": [{"level": 1, "text": self.heading, "visible": True}],
-            "amounts": shown(self.amounts), "controls": shown(self.controls),
+            "amounts": shown(self.rows()), "controls": shown(self.controls),
             "timers": shown(self.timers), "image_rows": shown(self.pictures),
             "multi_amount_texts": [{"text": t, "visible": True} for t in self.texts],
             "unread_regions": int(self.unread)}})
@@ -97,7 +103,7 @@ def _lines(page: Page, pe: PageExtract) -> tuple[list[bills.Line], int | None]:
                          ln.paise) for ln in pe.lines if not INCLUDED_RE.search(ln.label)]
     if strict and pe.total_paise is not None and bills.adds_up(strict, pe.total_paise):
         return strict[:bills.MAX_LINES], pe.total_paise
-    got = bills.read("\n".join(a.row_text for a in page.amounts if not a.struck))
+    got = bills.read("\n".join(a.row_text for a in page.rows() if not a.struck))
     loose = [bills.Line(x["label"], x["kind"], x["paise"]) for x in got["lines"]]
     total = got["total_paise"]
     if loose and total is not None and (not strict or pe.total_paise is None

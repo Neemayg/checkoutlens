@@ -1,6 +1,7 @@
 """Pages read with the Chrome button: which lines, which first price, and what one look at a page
 can and cannot show. The pages are written for these tests; none comes from a shop."""
 
+import time
 from typing import Any
 
 import pytest
@@ -152,3 +153,11 @@ def test_pages_carry_only_what_the_rules_allow() -> None:
         seen.Page(heading="x", controls=[{**box("a"), "href": "/x"}])
     with pytest.raises(ValidationError):
         seen.Page(heading="x", texts=["a" * 5000])
+
+
+def test_rows_of_endless_digits_do_not_keep_the_computer_busy() -> None:
+    junk = amount("1," * 100, "9" * 190)
+    pages = [page(f"Bill {i}", *[junk] * 399, amount("₹5", "Total")) for i in range(8)]
+    start = time.process_time()
+    assert seen.read(pages)["total_paise"] == 500
+    assert time.process_time() - start < 1

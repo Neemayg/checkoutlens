@@ -27,6 +27,7 @@ function drawNav(page) {
 }
 
 // The new theme spreads out from the button that was pressed.
+let spreading = null;      // the newest change; an older one that was cut short must not end it
 function switchTheme(e) {
   const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
   const r = e.currentTarget.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
@@ -43,8 +44,20 @@ function switchTheme(e) {
   t.ready.then(() => document.documentElement.animate(
     { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px at ${x}px ${y}px)`] },
     { duration: 520, easing: "cubic-bezier(.6,0,.2,1)", pseudoElement: "::view-transition-new(root)" })).catch(() => {});
-  t.finished.finally(() => document.documentElement.classList.remove("theming")).catch(() => {});
+  spreading = t;
+  t.finished.finally(() => { if (spreading === t) { spreading = null; document.documentElement.classList.remove("theming"); } }).catch(() => {});
 }
+
+// The spreading theme covers the whole page, and the browser gives it every press. So a press then
+// ends the spread at once and goes to what is under it.
+addEventListener("click", async (e) => {
+  if (!spreading || e.target !== document.documentElement) return;
+  const { clientX: x, clientY: y } = e;
+  spreading.skipTransition();
+  await spreading.finished.catch(() => {});
+  const under = document.elementFromPoint(x, y)?.closest("a, button, input, select, textarea, summary, label");
+  if (under) { under.focus({ preventScroll: true }); under.click(); }
+}, true);
 
 async function signOut() {
   try { await api("/v1/session", { method: "DELETE" }); } catch { /* already signed out */ }
