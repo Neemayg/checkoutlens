@@ -125,7 +125,8 @@ def test_the_film_moves_only_what_the_graphics_chip_can_move(
         pg.locator(".film-stage").wait_for(state="attached")
         moved = pg.evaluate("""[...new Set(document.getAnimations()
             .flatMap(a => a.effect.getKeyframes()).flatMap(k => Object.keys(k)))]
-            .filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)).sort()""")
+            .filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k))
+            .sort()""")
         assert moved == ["opacity", "transform"]
     finally:
         ctx.close()
