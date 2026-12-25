@@ -49,13 +49,14 @@ button.thumb:hover .frame { border-color: var(--act); transform: translateY(-4px
 .bill tfoot .num { font-weight: 700; font-size: 1.25rem; }
 .after { margin-top: 3rem; display: flex; flex-wrap: wrap; gap: .5rem 2rem; }
 
-.viewer { width: min(900px, 96vw); max-width: none; height: 92vh; max-height: none; padding: 0; border: 0; border-radius: var(--radius); color: var(--ink); }
+.viewer { width: min(900px, 96vw); max-width: none; height: 92vh; max-height: none; padding: 0; border: 0; border-radius: var(--radius); background: var(--page); color: var(--ink); }
 .viewer[open] { display: flex; flex-direction: column; }
 .viewer::backdrop { background: rgba(12, 16, 40, .7); }
 .viewer-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; padding: .9rem 1.25rem; border-bottom: 1px solid var(--line); }
 .viewer-head h2 { margin: 0; font-size: 1.1rem; }
 .viewer-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .viewer-body { flex: 1; overflow: auto; background: var(--soft); }
+@media (max-width: 480px) { .viewer-actions { width: 100%; } .viewer-actions button { flex: 1 1 0; padding-left: .4rem; padding-right: .4rem; font-size: .9rem; white-space: nowrap; } }
 
 
 .part { margin-top: 1rem; }
