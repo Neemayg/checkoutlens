@@ -31,6 +31,7 @@ const PROBLEMS = {
   switched_off: "Your account has been switched off. Ask the person who runs CheckoutLens.",
   google_unreachable: "Google didn't answer. Check the internet connection and try again.",
   bad_answer: "Google's answer didn't pass our checks, so we didn't sign you in. Try again.",
+  too_many: "Too many sign-ins from here didn't work. Wait a minute, then try again.",
   not_set_up: "Google sign-in isn't set up yet.",
 };
 

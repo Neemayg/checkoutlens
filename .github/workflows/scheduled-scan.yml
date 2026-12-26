@@ -21,13 +21,15 @@ jobs:
       - name: Trivy scan and SBOM
         run: |
           mkdir -p trivy-out sbom
-          for i in api worker browser patternlab; do
+          EDGE=$(sed -n 's/^ *image: \(caddy:.*\)$/\1/p' deploy/docker-compose.prod.yml)
+          docker pull -q "$EDGE" && docker tag "$EDGE" cl-scan/edge
+          for i in api worker browser patternlab edge; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-              -v "$PWD/trivy-out:/out" ghcr.io/aquasecurity/trivy:0.58.1 image \
+              -v "$PWD/trivy-out:/out" ghcr.io/aquasecurity/trivy:0.58.1@sha256:ab70a02200597efa04748f210f793936eb647cbcdb0ea69cc30b226d6f5a22c7 image \
               --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --no-progress \
               --format json --output "/out/$i.json" "cl-scan/$i"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-              -v "$PWD/sbom:/out" ghcr.io/aquasecurity/trivy:0.58.1 image \
+              -v "$PWD/sbom:/out" ghcr.io/aquasecurity/trivy:0.58.1@sha256:ab70a02200597efa04748f210f793936eb647cbcdb0ea69cc30b226d6f5a22c7 image \
               --format cyclonedx --no-progress --output "/out/$i.cdx.json" "cl-scan/$i"
           done
           python3 scripts/trivy_summary.py trivy-out

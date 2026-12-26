@@ -58,7 +58,9 @@ To go back to the setup key, delete the `CL_GOOGLE_CLIENT_ID` line from `.env` a
 CheckoutLens receives your Google account number, name and email address, and stores those three. It never sees your
 password. Google learns that you signed in to this app. Your bills and checks are never sent to Google.
 
-## Not on a public server yet
-In the deployment files the API has no route to the internet on purpose (SEC-11 in `docs/independent-review.md`), so it
-cannot ask Google who signed in. That needs a narrow route to `oauth2.googleapis.com` alone, and a public launch has
-not been approved.
+## On a server
+Not tried with a real Google client yet, and a public launch has not been approved. The deployment files are ready for it:
+the API still has no route to the internet, except through a proxy that allows Google's token address
+(`oauth2.googleapis.com`) and nothing else. `scripts/edge_smoke.sh` checks that in CI. For a server:
+1. Add `https://<your address>/auth/google/callback` to the client's redirect URIs.
+2. Set the client ID, secret and `CL_ADMIN_EMAILS` through the host's secret store.

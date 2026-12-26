@@ -16,7 +16,8 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 | The setup key signs a person in only until Google is configured; after that it works for scripts only | `test_the_setup_key_opens_the_local_owner_only_until_google_is_set_up` | Auto |
 | A half-configured sign-in stops start-up; the public address must be https unless it is this computer | `test_half_configured_sign_in_stops_start_up` | Auto |
 | `scripts/demo.sh google` never prints the client secret and leaves `.env` readable by its owner only | `tests/test_google_setup.py` | Auto |
-| Google sign-in in the deployment | Cannot work yet: the API has no internet route (SEC-11). Needs a narrow route to `oauth2.googleapis.com` only | Open |
+| Google sign-in in the deployment: the API reaches Google's token address through its own proxy, and nothing else | `tests/test_proxy_config.py`, `tests/test_stack_topology.py`; live in `scripts/edge_smoke.sh` (CI) | Auto. A real sign-in on a server is **Manual** |
+| Failed Google sign-ins are throttled per address, apart from the setup key | `test_failed_google_sign_ins_are_throttled` | Auto |
 
 ## 2. Authorization and API surface
 | Check | How | Status |
@@ -71,7 +72,7 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 | Throttle memory is bounded (1000 client keys; 32 forwarded hops) | `test_throttle_memory_is_bounded_and_errors_stay_generic`, `test_ipv6_and_oversized_headers` | Auto |
 | Audit queue limit per target | `test_queue_limit_per_target` | Auto |
 | The throttle is per API process and in memory: it resets on restart and is not shared between replicas | Design limit; run one API replica, or move counts to the database before scaling | Open |
-| Real proxy chain (Caddy to API) verified end to end | Needs a running deployment | **Manual**, at deployment |
+| Real proxy chain (Caddy to API): forged addresses do not dodge the throttle, large requests get 413 | `scripts/edge_smoke.sh` (CI) | Auto |
 
 ## 7. Session management
 | Check | How | Status |
@@ -89,14 +90,15 @@ Run all automated checks: `ruff check . && mypy && pytest`, `python scripts/chec
 | Check | How | Status |
 |---|---|---|
 | Deployment overlay parses; only the edge publishes publicly; trusted proxy is the edge address; proxy stays on the PatternLab-only allow-list | `scripts/check_deploy_config.sh` (CI, config only, nothing started) | Auto |
-| TLS certificate issued and renewed; HSTS present | Caddy at first start | **Manual**, at deployment |
+| https only, HSTS, Secure cookie, no key, session or sign-in code in the logs | `scripts/edge_smoke.sh` (CI, with a local certificate) | Auto |
+| Public TLS certificate issued and renewed | Caddy at first start | **Manual**, at deployment |
 | Database not published; volumes private | `check_deploy_config.sh` | Auto |
 | Backups and restore of the database and artefacts | `scripts/backup.sh`, `scripts/restore.sh`; round trip, wrong passphrase, damaged file, missing checksum and lost evidence in `scripts/stack_backup_test.sh` (CI). See `docs/backup-recovery.md` | Auto. Off-site copies and the schedule are **Manual**, at deployment |
 
 ## 9. Dependency and supply chain
 | Check | How | Status |
 |---|---|---|
-| Base images pinned by digest where used (Postgres, Playwright); Caddy pinned by tag only | Compose and Dockerfiles | Auto/Partial. Pin the Caddy digest before deployment |
+| Outside images pinned by digest (Postgres, Playwright, Smokescreen, Caddy, Trivy) | `test_outside_images_are_pinned_by_digest` | Auto |
 | Python dependencies pinned | `requirements*.txt` | Auto |
 | Vulnerability scan of dependencies and images | `pip-audit` on every requirements file and Trivy on every image, on each push and weekly (`scheduled-scan.yml`) | Auto. A new advisory turns CI red until it is fixed; no exceptions are configured |
 | Dependency updates | Made by hand. Dependabot was removed on 20 Dec 2026 and returns only under an agreed policy. All Python packages, direct and indirect, are locked with hashes (`docs/reproducible-builds.md`) | Open |

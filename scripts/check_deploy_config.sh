@@ -34,6 +34,9 @@ nets = cfg["networks"]
 for n in api["networks"]:
     assert nets[n].get("internal") is True, f"api is on a non-internal network: {n}"
 assert not api.get("ports"), "api must publish nothing in the deployment overlay"
+assert api["environment"]["CL_SIGNIN_PROXY"] == "http://signin-proxy:4750", "sign-in proxy"
+assert "proxy/signin" in str(cfg["services"]["signin-proxy"]["volumes"]), "sign-in allow-list"
+assert "@sha256:" in cfg["services"]["edge"]["image"], "edge image must be pinned by digest"
 assert set(cfg["services"]["edge"]["networks"]) == {"edge_net", "public_net"}, "edge networks"
 PY
 

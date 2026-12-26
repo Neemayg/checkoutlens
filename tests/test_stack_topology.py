@@ -111,13 +111,36 @@ def test_api_has_no_internet_route_in_the_deployment_overlay() -> None:
     it joins is internal and it publishes nothing. Only the edge has a routable network."""
     cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
     api = cfg["services"]["api"]
-    assert _nets(api) == {"app_net", "edge_net"}
+    assert _nets(api) == {"app_net", "edge_net", "signin_net"}
     for n in _nets(api):
         assert cfg["networks"][n].get("internal") is True, n
     assert not api.get("ports")
     routable = {n for n, d in cfg["networks"].items() if not d.get("internal")}
     users = {name for name, svc in cfg["services"].items() if routable & _nets(svc)}
     assert "api" not in users and "worker" not in users and "browser" not in users
+
+
+def test_the_deployment_signs_in_through_a_proxy_of_its_own() -> None:
+    """Google sign-in needs one outside address. The API reaches it only through a proxy that
+    allows that address alone, and shares that proxy with nothing else."""
+    cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
+    api, proxy = cfg["services"]["api"], cfg["services"]["signin-proxy"]
+    assert api["environment"]["CL_SIGNIN_PROXY"] == "http://signin-proxy:4750"
+    assert proxy["volumes"] == ["./proxy/signin:/etc/smokescreen:ro"]
+    assert _nets(proxy) == {"signin_net", "signin_out"} and not proxy.get("ports")
+    assert proxy["read_only"] is True and proxy["cap_drop"] == ["ALL"]
+    for net in _nets(proxy):
+        on = {n for n, svc in cfg["services"].items() if net in _nets(svc)}
+        assert on == ({"api", "signin-proxy"} if net == "signin_net" else {"signin-proxy"})
+
+
+def test_outside_images_are_pinned_by_digest() -> None:
+    cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
+    for name, svc in cfg["services"].items():
+        assert "build" in svc or "@sha256:" in svc["image"], name
+    for f in ("ci.yml", "scheduled-scan.yml"):
+        text = (ROOT / ".github" / "workflows" / f).read_text()
+        assert text.count("aquasecurity/trivy:") == text.count("aquasecurity/trivy:0.58.1@sha256:")
 
 
 def test_worker_gets_time_to_finish_before_docker_kills_it() -> None:

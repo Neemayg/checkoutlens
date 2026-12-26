@@ -24,6 +24,12 @@
 			fields {
 				request>headers>Authorization delete
 				request>headers>Cookie delete
+				resp_headers>Set-Cookie delete
+				# Google sends the one-time sign-in code in the address.
+				request>uri query {
+					delete code
+					delete state
+				}
 			}
 		}
 	}

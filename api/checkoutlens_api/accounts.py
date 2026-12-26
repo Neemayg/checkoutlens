@@ -126,12 +126,17 @@ def begin(cfg: Settings) -> tuple[str, str]:
 
 
 def exchange(form: dict[str, str]) -> dict[str, Any]:
-    """Swap the one-time code for tokens. The address is fixed; nothing here is configurable."""
+    """Swap the one-time code for tokens. The address is fixed. In a deployment the API has no
+    internet route, and CL_SIGNIN_PROXY names the proxy that lets it reach this address alone; the
+    proxy carries an encrypted tunnel and never sees the code or the secret."""
+    proxy = os.environ.get("CL_SIGNIN_PROXY", "").strip()
+    web = urllib.request.build_opener(
+        *([urllib.request.ProxyHandler({"https": proxy})] if proxy else []))
     req = urllib.request.Request(  # noqa: S310 (constant https address)
         TOKEN_URL, data=urllib.parse.urlencode(form).encode(), method="POST",
         headers={"Content-Type": "application/x-www-form-urlencoded"})
     try:
-        with urllib.request.urlopen(req, timeout=10) as r:  # noqa: S310
+        with web.open(req, timeout=10) as r:
             out = json.loads(r.read(100_000))
     except (OSError, ValueError):
         raise SignInRefused("google_unreachable") from None

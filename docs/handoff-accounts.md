@@ -1,6 +1,7 @@
 # Handoff: accounts, pasted bills and the new interface (24 Dec 2026)
 
-Branch `accounts-and-bills`, started from `main` at `cd1d45c`. **Not merged and not finished.** Delete this file when it is.
+Branch `accounts-and-bills`, started from `main` at `cd1d45c`. The owner asked for the merge on
+26 Dec 2026. Delete this file when the list below is done.
 
 ## Approved by the owner on 24 Dec 2026
 Designs, Google-only sign-in, checking pasted real bills, on the owner's own computer. **No public launch, no live-site case
@@ -30,12 +31,12 @@ Done on 25 Dec 2026: the Google settings, `scripts/demo.sh google`, `docs/google
 a key sign-in with a saved bill in `scripts/stack_smoke.sh`. CI results are on the branch's commits; read them there.
 
 1. **The owner:** create the Google client and try a real sign-in (`docs/google-sign-in.md`). Never done so far.
-2. **The owner:** accept or reject RC1's three known limits by name, then decide on the merge.
+2. **The owner:** accept or reject RC1's three known limits by name.
 3. **The owner:** read a shop's terms before using the Chrome button there. So far it has only run on the demo shop.
 
 ## Known issues
-- In the deployment files the API has no internet route on purpose (SEC-11), so Google sign-in cannot work there yet. It needs
-  a narrow route to `oauth2.googleapis.com`. Do not simply open the network.
+- In the deployment files the API has no internet route on purpose (SEC-11). Google sign-in goes through `signin-proxy`, which
+  allows `oauth2.googleapis.com` only. Do not widen it.
 - The seven bill layouts in `api/tests/test_bills.py` imitate shops; none came from a real one. Accuracy on real bills is unmeasured.
 - `tests/test_db_roles.py` has one test that fails where Postgres lacks the `plpython3u` files. It passes in CI.
 

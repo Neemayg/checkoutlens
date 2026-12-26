@@ -89,7 +89,9 @@ def _uuid(raw: str, what: str) -> uuid.UUID:
 
 def add_routes(app: FastAPI, *, cfg: accounts.Settings, swap: accounts.Exchange,
                viewer: Callable[..., Viewer], check_key: Callable[[Request, str], None],
-               db: Any, db_rw: Any) -> None:
+               db: Any, db_rw: Any, caller: Callable[[Request], str],
+               wait_if_blocked: Callable[[str], None],
+               count_failure: Callable[[str], None]) -> None:
     Conn = Annotated[psycopg.Connection[Any], Depends(db)]
     ConnRW = Annotated[psycopg.Connection[Any], Depends(db_rw)]
     Who = Annotated[Viewer, Depends(viewer)]
@@ -155,16 +157,31 @@ def add_routes(app: FastAPI, *, cfg: accounts.Settings, swap: accounts.Exchange,
     @app.get(accounts.CALLBACK)
     def google_callback(request: Request, conn: ConnRW, code: str = "", state: str = "",
                         error: str = "") -> Response:
+        # Each exchange makes us call Google, and anyone can start one, so failures are counted per
+        # client address, apart from the setup key's own count.
+        visitor = "google " + caller(request)
+        asked: list[bool] = []
+
+        def counted(form: dict[str, str]) -> dict[str, Any]:
+            try:
+                wait_if_blocked(visitor)
+            except HTTPException:
+                raise SignInRefused("too_many") from None
+            asked.append(True)
+            return swap(form)
+
         try:
             if error or not code:
                 raise SignInRefused("cancelled")
-            who = accounts.finish(cfg, request.cookies.get(FLOW_COOKIE, ""), state, code, swap)
+            who = accounts.finish(cfg, request.cookies.get(FLOW_COOKIE, ""), state, code, counted)
             token = accounts.open_session(conn, accounts.remember(conn, cfg, who))
             conn.commit()
             resp = RedirectResponse(UI_HOME, 303)
             set_session(resp, token)
         except SignInRefused as e:
             conn.rollback()
+            if asked:
+                count_failure(visitor)
             resp = RedirectResponse(f"/ui/#/sign-in?problem={e.code}", 303)
         resp.delete_cookie(FLOW_COOKIE, path="/auth/google")
         return resp

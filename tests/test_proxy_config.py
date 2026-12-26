@@ -64,3 +64,11 @@ def test_smokescreen_pinned_by_digest_everywhere() -> None:
         for name, svc in _y(f)["services"].items():
             if "smokescreen" in str(svc.get("image", "")):
                 assert "@sha256:" in svc["image"], f"{f}:{name}"
+
+
+def test_the_sign_in_route_reaches_google_and_nothing_else() -> None:
+    cfg, acl = _y("proxy/signin/config.yaml"), _y("proxy/signin/acl.yaml")
+    assert cfg["allow_missing_role"] is True and REQUIRED_DENY <= set(cfg["deny_ranges"])
+    assert not [k for k in cfg if k.startswith("unsafe") or k == "allow_ranges"]
+    assert acl["default"]["action"] == "enforce" and acl["services"] == []
+    assert acl["default"]["allowed_domains"] == ["oauth2.googleapis.com"]

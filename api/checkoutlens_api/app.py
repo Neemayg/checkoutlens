@@ -66,6 +66,9 @@ SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
     "Referrer-Policy": "no-referrer",
     "X-Frame-Options": "DENY",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
 }
 UI_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; "
           "font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; "
@@ -177,8 +180,17 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
         # that share an address cannot lock the admin out.
         if hmac.compare_digest(given.encode(), expected):
             return
-        who = client_key(request.client.host if request.client else None,
-                         request.headers.get("x-forwarded-for"), trusted)
+        who = caller(request)
+        wait_if_blocked(who)
+        count_failure(who)
+        raise HTTPException(401, "missing or invalid token",
+                            headers={"WWW-Authenticate": "Bearer"})
+
+    def caller(request: Request) -> str:
+        return client_key(request.client.host if request.client else None,
+                          request.headers.get("x-forwarded-for"), trusted)
+
+    def wait_if_blocked(who: str) -> None:
         now = time.monotonic()
         recent = failures.get(who)
         if recent is not None:
@@ -188,12 +200,12 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
                 metrics.throttled += 1
                 raise HTTPException(429, "too many failed sign-ins; wait and try again",
                                     headers={"Retry-After": str(AUTH_WINDOW_S)})
+
+    def count_failure(who: str) -> None:
         if len(failures) >= 1000 and who not in failures:
             failures.pop(next(iter(failures)))      # bounded memory
-        failures.setdefault(who, deque()).append(now)
+        failures.setdefault(who, deque()).append(time.monotonic())
         metrics.auth_failures += 1
-        raise HTTPException(401, "missing or invalid token",
-                            headers={"WWW-Authenticate": "Bearer"})
 
     def auth(request: Request) -> Viewer:
         h = request.headers.get("authorization")
@@ -540,7 +552,8 @@ def create_app(dsn: str | None = None, artefact_root: Path | None = None,
              "loc": [bills.plain(x) if isinstance(x, str) else x for x in e["loc"]]}
             for e in exc.errors()]}, status_code=422)
 
-    people.add_routes(app, cfg=cfg, swap=swap, viewer=auth, check_key=check_key, db=db, db_rw=db_rw)
+    people.add_routes(app, cfg=cfg, swap=swap, viewer=auth, check_key=check_key, db=db, db_rw=db_rw,
+                      caller=caller, wait_if_blocked=wait_if_blocked, count_failure=count_failure)
 
     # ---------------- dashboard ----------------
     app.mount("/ui", StaticFiles(directory=STATIC_DIR, html=True), name="ui")

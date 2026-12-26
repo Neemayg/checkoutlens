@@ -3,6 +3,8 @@ stand-in that answers the token request; every check on its answer is the real c
 
 import base64
 import json
+import socket
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -14,7 +16,12 @@ from test_p6_api import AUTH, DSN, TOKEN, seeded  # noqa: F401
 psycopg = pytest.importorskip("psycopg")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from checkoutlens_api.accounts import SESSION_COOKIE, Settings  # noqa: E402
+from checkoutlens_api.accounts import (  # noqa: E402
+    SESSION_COOKIE,
+    Settings,
+    SignInRefused,
+    exchange,
+)
 from checkoutlens_api.app import create_app  # noqa: E402
 from checkoutlens_worker import retention  # noqa: E402
 from checkoutlens_worker.patternlab_journeys import DEV_SCENARIOS  # noqa: E402
@@ -123,6 +130,39 @@ def test_the_callback_needs_the_cookie_from_the_same_browser(app: Any, google: G
         where = b.get("/auth/google/callback" + path).headers["location"]
         assert "problem=" in where, path
     assert not google.forms, "no code may be exchanged without the matching cookie"
+
+
+def test_failed_google_sign_ins_are_throttled(seeded: dict[str, Any],  # noqa: F811
+                                              google: Google) -> None:
+    """Anyone can start a sign-in, and each callback makes us call Google. Made-up codes must not
+    be a way to keep us busy; the wait does not touch the setup key's own counter."""
+    app = create_app(DSN, seeded["root"], TOKEN, max_failed_auth=3, settings=CFG, swap=google)
+    for _ in range(3):
+        assert _sign_in(app, google, aud="someone-else")[1].endswith("=bad_answer")
+    asked = len(google.forms)
+    assert _sign_in(app, google)[1].endswith("=too_many")
+    assert len(google.forms) == asked, "Google is not asked again while waiting"
+    assert _browser(app).get("/v1/audits", headers={"Authorization": "Bearer no"}
+                             ).status_code == 401
+
+
+def test_the_code_is_exchanged_through_the_sign_in_proxy_when_there_is_one(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[bytes] = []
+    with socket.create_server(("127.0.0.1", 0)) as srv:
+        def answer() -> None:
+            conn, _ = srv.accept()
+            with conn:
+                asked.append(conn.recv(4096))
+                conn.sendall(b"HTTP/1.1 407 Refused\r\nContent-Length: 0\r\n\r\n")
+        t = threading.Thread(target=answer, daemon=True)
+        t.start()
+        monkeypatch.setenv("CL_SIGNIN_PROXY", f"http://127.0.0.1:{srv.getsockname()[1]}")
+        with pytest.raises(SignInRefused, match="google_unreachable"):
+            exchange({"code": "one-time-code"})
+        t.join(5)
+    assert asked[0].startswith(b"CONNECT oauth2.googleapis.com:443 ")
+    assert b"one-time-code" not in asked[0], "the proxy only ever sees an encrypted tunnel"
 
 
 def test_starting_on_another_address_moves_to_the_configured_one(app: Any) -> None:

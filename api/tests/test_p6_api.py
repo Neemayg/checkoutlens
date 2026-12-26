@@ -208,6 +208,9 @@ def test_report_shape_disclaimer_evidence_and_guard_panel(client: TestClient,
     assert r.status_code == 200
     for k, v in SECURITY_HEADERS.items():
         assert r.headers[k] == v
+    assert r.headers["Cross-Origin-Opener-Policy"] == "same-origin"
+    assert r.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+    assert "camera=()" in r.headers["Permissions-Policy"]
     rep = r.json()
     assert rep["disclaimer"] == DISCLAIMER
     assert rep["coverage"]["desktop_1366"] == {
