@@ -96,7 +96,7 @@ in CI but not on a server.
 | Per-person accounts, Google sign-in, sessions, ownership | Built and tested against a stand-in for Google. **A real Google sign-in has never been done** |
 | Google sign-in in the deployment | The API reaches Google's token address through its own proxy and nothing else |
 | TLS, the real proxy chain, throttling behind it, logs | Started in CI with a local certificate: `scripts/edge_smoke.sh` |
-| Caddy and Trivy | Pinned by digest; Caddy 2.11.9, scanned with our own images |
+| Caddy and Trivy | Pinned by digest. The official Caddy 2.11.9 image failed our scan (known holes in Go, two libraries and system packages), so `docker/edge.Dockerfile` builds the same source with patched parts, locked by hash |
 | Review findings | Still 38 of 41. DET-04, DET-12 and SEC-06 have not been accepted by name |
 
 **Verdict: ready to put on a staging server for invited people. Not live, and not ready for the public.** Left before the

@@ -138,6 +138,9 @@ def test_outside_images_are_pinned_by_digest() -> None:
     cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
     for name, svc in cfg["services"].items():
         assert "build" in svc or "@sha256:" in svc["image"], name
+    for path in (ROOT / "docker").glob("*.Dockerfile"):
+        for line in path.read_text().splitlines():
+            assert not line.startswith("FROM ") or "@sha256:" in line, f"{path.name}: {line}"
     for f in ("ci.yml", "scheduled-scan.yml"):
         text = (ROOT / ".github" / "workflows" / f).read_text()
         assert text.count("aquasecurity/trivy:") == text.count("aquasecurity/trivy:0.58.1@sha256:")

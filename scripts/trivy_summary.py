@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Summarise Trivy JSON reports and fail if any HIGH/CRITICAL fixable vulnerability remains.
 
-    python3 scripts/trivy_summary.py <dir with <image>.json files>
+    python3 scripts/trivy_summary.py <dir with <image>.json files> [image ...]
+
+Fails if a named image has no report, or if there is no report at all.
 
 Prints one CI annotation with the findings (package, id, installed, fixed) so the cause is
 visible without opening the raw log. Entries in scripts/trivy_accepted.txt (one CVE id per line,
@@ -25,6 +27,10 @@ def main(argv: list[str]) -> int:
     root = Path(argv[0])
     ok = accepted()
     bad: list[str] = []
+    missing = [i for i in argv[1:] if not (root / f"{i}.json").exists()]
+    if missing or not any(root.glob("*.json")):
+        print(f"::error title=image scan::no report for: {', '.join(missing) or 'any image'}")
+        return 1
     for rep in sorted(root.glob("*.json")):
         data = json.loads(rep.read_text())
         for res in data.get("Results") or []:
