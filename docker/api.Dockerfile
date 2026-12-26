@@ -1,7 +1,7 @@
 # API + dashboard image. Same pinned base as the runner (Python 3 is already in it, and
 # reusing one digest keeps a single base to review). No browser is started from this
 # image: the API only reads the database and queues jobs.
-FROM mcr.microsoft.com/playwright/python:v1.64.1-noble@sha256:330d401ae23c905896a0c26c66c36fc971b621519e7b11b435a8328d7bf6e031
+FROM mcr.microsoft.com/playwright/python:v1.66.1-noble@sha256:1d5f6a9023d01cfbde83df74ac04bd7993bdde2ca3533ae78d1d06db8a2bc9f2
 # Security updates for the base image's OS packages and its bundled Python tooling (see
 # scripts/trivy_summary.py; a newer pinned base is the cleaner fix and a deployment-time task).
 RUN apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/*
