@@ -1,0 +1,7 @@
+BEGIN;
+DROP INDEX IF EXISTS audit_runs_user_idx;
+ALTER TABLE audit_runs DROP COLUMN IF EXISTS user_id;
+DROP TABLE IF EXISTS bill_checks;
+DROP TABLE IF EXISTS sessions;
+DROP TABLE IF EXISTS users;
+COMMIT;

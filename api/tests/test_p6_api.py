@@ -163,15 +163,27 @@ def test_every_v1_route_needs_the_token(seeded: dict[str, Any]) -> None:
 def test_routes_take_ids_not_urls(client: TestClient) -> None:
     routes = {(r.path, m) for r in client.app.routes  # type: ignore[attr-defined]
               for m in getattr(r, "methods", set())}
-    # The only write routes are starting a PatternLab audit and recording a review.
+    # Every write route, listed on purpose: a new one has to be added here. None takes a URL to
+    # open: /v1/bills/read is handed text, and only names the shop if that text is a link;
+    # /v1/pages/read is handed what the Chrome button saw, and refuses an address.
     assert {(p, m) for p, m in routes if m not in ("GET", "HEAD")} == {
-        ("/v1/audits", "POST"), ("/v1/findings/{finding_id}/reviews", "POST")}
+        ("/v1/audits", "POST"), ("/v1/findings/{finding_id}/reviews", "POST"),
+        ("/v1/session", "POST"), ("/v1/session", "DELETE"),
+        ("/v1/bills/read", "POST"), ("/v1/pages/read", "POST"),
+        ("/v1/bills", "POST"), ("/v1/bills", "DELETE"),
+        ("/v1/bills/{bill_id}", "DELETE"), ("/v1/bills/{bill_id}/verdict", "POST"),
+        ("/v1/accuracy/message", "POST"), ("/v1/admin/users/{user_id}/access", "POST")}
     assert {p for p, _ in routes} == {
         "/", "/healthz", "/readyz", "/metrics", "/v1/audits", "/v1/audits/{audit_id}",
         "/v1/audits/{audit_id}/report",
         "/v1/audits/{audit_id}/story", "/v1/pages/{picture_id}",
         "/v1/audits/{audit_id}/guard-events", "/v1/evidence/{evidence_id}", "/v1/targets",
-        "/v1/patternlab/scenarios", "/v1/findings/{finding_id}/reviews", "/v1/evaluations"}
+        "/v1/me", "/v1/session", "/auth/google/start", "/auth/google/callback",
+        "/v1/bills/read", "/v1/pages/read",
+        "/v1/bills", "/v1/bills/{bill_id}", "/v1/bills/{bill_id}/verdict",
+        "/v1/accuracy/message", "/v1/accuracy/bills", "/v1/admin/overview",
+        "/v1/admin/users/{user_id}/access", "/v1/patternlab/scenarios",
+        "/v1/findings/{finding_id}/reviews", "/v1/evaluations"}
     r = client.post("/v1/audits", headers={**AUTH, "Idempotency-Key": "k" * 16},
                     json={"url": "http://x"})
     assert r.status_code == 422          # unknown fields (like a URL) are refused
@@ -182,12 +194,23 @@ def test_routes_take_ids_not_urls(client: TestClient) -> None:
 
 # ---------------- report ----------------
 
+def test_a_review_note_with_a_hidden_character_is_saved(client: TestClient,
+                                                        seeded: dict[str, Any]) -> None:
+    [f] = client.get(f"/v1/audits/{seeded['run_id']}/report", headers=AUTH).json()["findings"]
+    r = client.post(f"/v1/findings/{f['finding_id'].removeprefix('fnd_')}/reviews", headers=AUTH,
+                    json={"decision": "agree_observed", "note": "seen\x00 twice"})
+    assert r.status_code == 201 and r.json()["note"] == "seen twice", r.text
+
+
 def test_report_shape_disclaimer_evidence_and_guard_panel(client: TestClient,
                                                           seeded: dict[str, Any]) -> None:
     r = client.get(f"/v1/audits/{seeded['run_id']}/report", headers=AUTH)
     assert r.status_code == 200
     for k, v in SECURITY_HEADERS.items():
         assert r.headers[k] == v
+    assert r.headers["Cross-Origin-Opener-Policy"] == "same-origin"
+    assert r.headers["Cross-Origin-Resource-Policy"] == "same-origin"
+    assert "camera=()" in r.headers["Permissions-Policy"]
     rep = r.json()
     assert rep["disclaimer"] == DISCLAIMER
     assert rep["coverage"]["desktop_1366"] == {

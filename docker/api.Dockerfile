@@ -24,4 +24,4 @@ RUN python3 -m pip uninstall -y --break-system-packages pip setuptools virtualen
 USER pwuser
 ENV PYTHONPATH=/app/api:/app/worker:/app/patternlab
 EXPOSE 8080
-CMD ["python3", "-m", "uvicorn", "--factory", "checkoutlens_api.app:create_app", "--host", "0.0.0.0", "--port", "8080", "--no-proxy-headers"]
+CMD ["python3", "-m", "uvicorn", "--factory", "checkoutlens_api.app:create_app", "--host", "0.0.0.0", "--port", "8080", "--no-proxy-headers", "--no-access-log"]

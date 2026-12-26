@@ -4,6 +4,8 @@
 #   bash scripts/g3_docker_tests.sh 2>&1 | tee g3-run.log
 # Exits non-zero if any check fails or the canary receives any request.
 set -uo pipefail
+# Its own Compose project: this script wipes its storage at the end, and the demo's must survive.
+export COMPOSE_PROJECT_NAME=checkoutlens-g3
 C="docker compose -f docker-compose.yml -f docker-compose.g3.yml --profile g3"
 export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-unused-by-g3}"
 fail=0

@@ -34,16 +34,15 @@ nets = cfg["networks"]
 for n in api["networks"]:
     assert nets[n].get("internal") is True, f"api is on a non-internal network: {n}"
 assert not api.get("ports"), "api must publish nothing in the deployment overlay"
+assert api["environment"]["CL_SIGNIN_PROXY"] == "http://signin-proxy:4750", "sign-in proxy"
+assert "proxy/signin" in str(cfg["services"]["signin-proxy"]["volumes"]), "sign-in allow-list"
 assert set(cfg["services"]["edge"]["networks"]) == {"edge_net", "public_net"}, "edge networks"
 PY
 
-# The edge itself: ask the pinned Caddy image to parse and validate the Caddyfile (review SEC-05).
-# Nothing is started; the image tag is read from the compose file so the check follows the pin.
-EDGE_IMAGE="$(python3 - "$out" <<'PY'
-import sys, yaml
-print(yaml.safe_load(sys.argv[1])["services"]["edge"]["image"])
-PY
-)"
+# The edge itself: ask the Caddy we ship to parse and validate the Caddyfile (review SEC-05).
+# The image is built, and no service is started.
+EDGE_IMAGE=cl-check/edge
+docker build -q -f docker/edge.Dockerfile -t "$EDGE_IMAGE" . >/dev/null || fail "the edge image did not build"
 docker run --rm -e CL_EDGE_HOST=checkoutlens.example.test \
   -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" "$EDGE_IMAGE" \
   caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/tmp/caddy-validate.txt 2>&1 \

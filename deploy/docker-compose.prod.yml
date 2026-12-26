@@ -9,8 +9,8 @@
 # What this adds or changes versus the local stack:
 #   - `edge` (Caddy): the only service that publishes ports; terminates TLS, strips any
 #     client-supplied X-Forwarded-For, adds the real address, forwards only to the API.
-#   - the API stays reachable from outside only through `edge`. It sits on app_net and edge_net,
-#     both `internal`, so it has no route to the internet (review SEC-11); the stack file's
+#   - the API stays reachable from outside only through `edge`. It sits on app_net, edge_net and
+#     signin_net, all `internal`, so it has no route to the internet (review SEC-11); the stack file's
 #     127.0.0.1:8080 publish is removed here because publishing needs a routable network.
 #     Operator checks: `docker compose ... exec api python3 -c ...` or go through the edge.
 #   - the API trusts forwarded addresses only from the edge network (CL_TRUSTED_PROXIES).
@@ -19,7 +19,7 @@
 services:
   edge:
     profiles: ["edge"]
-    image: caddy:2.8-alpine
+    build: {context: ., dockerfile: docker/edge.Dockerfile}
     depends_on:
       api: {condition: service_healthy}
     environment:
@@ -36,6 +36,11 @@ services:
     cap_add: [NET_BIND_SERVICE]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
     networks:
       edge_net:
         ipv4_address: 172.30.10.2
@@ -43,9 +48,27 @@ services:
   api:
     environment:
       CL_TRUSTED_PROXIES: 172.30.10.2/32
+      # https here is what marks the session cookie Secure.
+      CL_PUBLIC_URL: https://${CL_EDGE_HOST:?Set CL_EDGE_HOST to the public hostname}
+      CL_SIGNIN_PROXY: http://signin-proxy:4750
     ports: !reset []              # the loopback publish needs web_net, which has an internet route
-    networks: !override [app_net, edge_net]
+    networks: !override [app_net, edge_net, signin_net]
     restart: unless-stopped
+
+  # The API's one way out: Google's token address, for signing people in. A second copy of the
+  # egress proxy with its own list; the browser's proxy is on other networks and never sees it.
+  signin-proxy:
+    profiles: ["stack"]
+    image: ghcr.io/stripe/smokescreen:v1.0.1@sha256:e62052a184ce5ef97c32b00a32583fc5376d4ca5d9ec941cf9a4566eef0556e8
+    command: ["--config-file", "/etc/smokescreen/config.yaml",
+              "--egress-acl-file", "/etc/smokescreen/acl.yaml",
+              "--listen-ip", "0.0.0.0", "--listen-port", "4750"]
+    volumes: ["./proxy/signin:/etc/smokescreen:ro"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    networks: [signin_net, signin_out]
 
   worker:
     restart: unless-stopped
@@ -60,7 +83,11 @@ networks:
   edge_net:
     internal: true
     ipam:
-      config: [{subnet: 172.30.10.0/24}]
+      # Everyone else gets an address from the upper half, so nothing can take the edge's.
+      config: [{subnet: 172.30.10.0/24, ip_range: 172.30.10.128/25}]
+  signin_net:
+    internal: true               # the API and its sign-in proxy only
+  signin_out: {}                 # that proxy's way out
   # The edge's own way to the outside world (published ports, certificate issuance).
   public_net: {}
 

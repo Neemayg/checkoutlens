@@ -8,6 +8,7 @@ refuses every non-public address and connects to the address it checked.
 |---|---|---|
 | `prod/` (default) | no IP-filter exceptions | none until a target is reviewed and added |
 | `dev/` | `patternlab` may use its private Compose address (the only exception) | `patternlab` |
+| `signin/` | no IP-filter exceptions. Used only by the deployment's `signin-proxy`, never by the browser | `oauth2.googleapis.com` |
 | `test/` | as dev, plus fixture names under `ssrf.test` and a fake resolver for the G3 tests | `patternlab`, `*.ssrf.test` |
 
 Clients have no TLS certificates, so `allow_missing_role: true` applies the

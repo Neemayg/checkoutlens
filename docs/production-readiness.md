@@ -85,3 +85,21 @@ been run with 2.1.0 or 2.2.0. Accuracy on live websites is unknown.
 
 **Stored personal data.** Names and addresses are removed from stored text and blacked out in screenshots, with
 the limits listed under DET-12.
+
+## Update 26 Dec 2026: accounts, pasted bills and the deployment files
+
+This section replaces the rows above where they differ. "Before going live" items 2 and 6 are done, and item 3 is done
+in CI but not on a server.
+
+| Area | State |
+|---|---|
+| Per-person accounts, Google sign-in, sessions, ownership | Built and tested against a stand-in for Google. **A real Google sign-in has never been done** |
+| Google sign-in in the deployment | The API reaches Google's token address through its own proxy and nothing else |
+| TLS, the real proxy chain, throttling behind it, logs | Started in CI with a local certificate: `scripts/edge_smoke.sh` |
+| Caddy and Trivy | Pinned by digest. The official Caddy 2.11.9 image failed our scan (known holes in Go, two libraries and system packages), so `docker/edge.Dockerfile` builds the same source with patched parts, locked by hash |
+| Review findings | Still 38 of 41. DET-04, DET-12 and SEC-06 have not been accepted by name |
+
+**Verdict: ready to put on a staging server for invited people. Not live, and not ready for the public.** Left before the
+public: a host, a domain and secrets (owner); a real Google sign-in; scheduled off-site backups with a restore drill; alerts;
+bill reading measured on real bills; a privacy notice and terms; and the owner's approval, since `docs/scope-and-ethics.md`
+allows no public launch today. The Chrome button works only with a copy on the same computer.

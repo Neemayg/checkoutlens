@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CheckoutLens button</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header><img src="icons/48.png" alt="" width="26" height="26"><h1>CheckoutLens</h1></header>
+  <main>
+    <section id="slip" aria-labelledby="where" hidden>
+      <h2 id="where"></h2>
+      <ol id="trail"></ol>
+    </section>
+    <p id="said" role="status"></p>
+    <button type="button" id="read" class="main">Check this page</button>
+    <button type="button" id="result" class="main">See the result</button>
+    <button type="button" id="again" class="link">Start again</button>
+  </main>
+  <footer>Reads this page once, when you press. Nothing leaves this computer.</footer>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

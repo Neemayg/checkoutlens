@@ -287,8 +287,10 @@ def maintenance(conn: psycopg.Connection[Any], cfg: Config) -> None:
     expired = retention.cleanup_expired(conn, cfg.artefact_root)
     orphans = retention.cleanup_orphans(conn, cfg.artefact_root, min_age_s=900)
     scrubbed = retention.scrub_expired_text(conn)
+    bills, sessions = retention.expire_accounts_data(conn)
     print(json.dumps({"event": "maintenance", "expired_artefacts": expired,
-                      "text_scrubbed_runs": scrubbed,
+                      "text_scrubbed_runs": scrubbed, "expired_bills": bills,
+                      "expired_sessions": sessions,
                       "orphan_attempt_dirs": orphans}), flush=True)
 
 

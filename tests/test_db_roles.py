@@ -47,6 +47,10 @@ EXPECT: dict[str, dict[str, set[str]]] = {
     "reviews": {"cl_api": {"SELECT", "INSERT"}, "cl_worker": set()},
     "eval_runs": {"cl_api": {"SELECT"}, "cl_worker": set()},
     "cl_migrations_applied": {"cl_api": set(), "cl_worker": set()},
+    # The worker may delete these once expired, and read only their expiry date (column grant).
+    "users": {"cl_api": {"SELECT", "INSERT"}, "cl_worker": set()},
+    "sessions": {"cl_api": {"SELECT", "INSERT", "DELETE"}, "cl_worker": {"DELETE"}},
+    "bill_checks": {"cl_api": {"SELECT", "INSERT", "DELETE"}, "cl_worker": {"DELETE"}},
 }
 
 
@@ -199,6 +203,19 @@ def test_the_workers_own_statements_run_under_the_worker_role(db: str) -> None:
                         f"lease_until = NULL WHERE run_id = '{run}'")
     assert ok(db, "cl_api", f"SELECT status FROM audit_runs WHERE id = '{run}'") == "running"
     ok(db, "cl_worker", f"DELETE FROM audit_runs WHERE id = '{run}'")  # delete_audit
+
+
+def test_the_worker_can_expire_bills_but_never_read_them(db: str) -> None:
+    from checkoutlens_worker import retention
+    ok(db, "cl_worker", retention.SQL_EXPIRE_BILLS)
+    ok(db, "cl_worker", retention.SQL_EXPIRE_SESSIONS)
+    for sql in ("SELECT result FROM bill_checks", "SELECT shop FROM bill_checks",
+                "SELECT token_hash FROM sessions", "SELECT email FROM users",
+                "UPDATE bill_checks SET shop = 'x'"):
+        denied(db, "cl_worker", sql)
+    denied(db, "cl_api", "UPDATE bill_checks SET user_id = NULL")
+    denied(db, "cl_api", "UPDATE users SET id = gen_random_uuid()")
+    denied(db, "cl_api", "DELETE FROM users")
 
 
 def test_migrations_run_down_and_up_as_the_owner_role(db: str) -> None:

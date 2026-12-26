@@ -4,6 +4,7 @@ Runs without Docker. `scripts/stack_isolation.sh` proves the same things against
 stack in CI; this catches a bad edit before anything is built.
 """
 
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 from typing import Any
 
@@ -111,13 +112,51 @@ def test_api_has_no_internet_route_in_the_deployment_overlay() -> None:
     it joins is internal and it publishes nothing. Only the edge has a routable network."""
     cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
     api = cfg["services"]["api"]
-    assert _nets(api) == {"app_net", "edge_net"}
+    assert _nets(api) == {"app_net", "edge_net", "signin_net"}
     for n in _nets(api):
         assert cfg["networks"][n].get("internal") is True, n
     assert not api.get("ports")
     routable = {n for n, d in cfg["networks"].items() if not d.get("internal")}
     users = {name for name, svc in cfg["services"].items() if routable & _nets(svc)}
     assert "api" not in users and "worker" not in users and "browser" not in users
+
+
+def test_nothing_else_can_take_the_edges_fixed_address() -> None:
+    """Docker hands out addresses from the bottom of the subnet. The API starts first, so without
+    a separate range it took the edge's address and the edge could not start."""
+    cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
+    pool = cfg["networks"]["edge_net"]["ipam"]["config"][0]
+    edge = ip_address(cfg["services"]["edge"]["networks"]["edge_net"]["ipv4_address"])
+    assert edge in ip_network(pool["subnet"])
+    assert edge not in ip_network(pool["ip_range"])
+    trusted = cfg["services"]["api"]["environment"]["CL_TRUSTED_PROXIES"]
+    assert ip_network(trusted) == ip_network(f"{edge}/32")
+
+
+def test_the_deployment_signs_in_through_a_proxy_of_its_own() -> None:
+    """Google sign-in needs one outside address. The API reaches it only through a proxy that
+    allows that address alone, and shares that proxy with nothing else."""
+    cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
+    api, proxy = cfg["services"]["api"], cfg["services"]["signin-proxy"]
+    assert api["environment"]["CL_SIGNIN_PROXY"] == "http://signin-proxy:4750"
+    assert proxy["volumes"] == ["./proxy/signin:/etc/smokescreen:ro"]
+    assert _nets(proxy) == {"signin_net", "signin_out"} and not proxy.get("ports")
+    assert proxy["read_only"] is True and proxy["cap_drop"] == ["ALL"]
+    for net in _nets(proxy):
+        on = {n for n, svc in cfg["services"].items() if net in _nets(svc)}
+        assert on == ({"api", "signin-proxy"} if net == "signin_net" else {"signin-proxy"})
+
+
+def test_outside_images_are_pinned_by_digest() -> None:
+    cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
+    for name, svc in cfg["services"].items():
+        assert "build" in svc or "@sha256:" in svc["image"], name
+    for path in (ROOT / "docker").glob("*.Dockerfile"):
+        for line in path.read_text().splitlines():
+            assert not line.startswith("FROM ") or "@sha256:" in line, f"{path.name}: {line}"
+    for f in ("ci.yml", "scheduled-scan.yml"):
+        text = (ROOT / ".github" / "workflows" / f).read_text()
+        assert text.count("aquasecurity/trivy:") == text.count("aquasecurity/trivy:0.58.1@sha256:")
 
 
 def test_worker_gets_time_to_finish_before_docker_kills_it() -> None:

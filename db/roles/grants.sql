@@ -14,6 +14,11 @@ REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, cl_api, cl_worker, cl_
 GRANT SELECT ON artefacts, audit_runs, audit_steps, device_runs, eval_runs, evidence, findings,
                 guard_events, jobs, reviews, targets TO cl_api;
 GRANT INSERT ON audit_runs, jobs, reviews TO cl_api;
+-- Accounts and pasted bills (migration 0012) belong to the API alone.
+GRANT SELECT, INSERT, DELETE ON sessions, bill_checks TO cl_api;
+GRANT SELECT, INSERT ON users TO cl_api;
+GRANT UPDATE (google_sub, email, name, role, active, last_seen_at) ON users TO cl_api;
+GRANT UPDATE (verdict, verdict_note, verdict_at) ON bill_checks TO cl_api;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO cl_api;
 
 -- cl_worker --------------------------------------------------------------------------------
@@ -27,6 +32,9 @@ GRANT UPDATE (record) ON audit_steps TO cl_worker;
 GRANT UPDATE (payload) ON evidence TO cl_worker;
 GRANT DELETE ON artefacts, audit_runs, audit_steps, device_runs, evidence, findings,
                 guard_events TO cl_worker;
+-- Retention only: the worker can delete expired bills and sessions but can read nothing in them
+-- except the expiry date. It has no access to users.
+GRANT SELECT (expires_at), DELETE ON bill_checks, sessions TO cl_worker;
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO cl_worker;
 
 -- Not granted to either application role, on purpose: targets (write), eval_runs (write),

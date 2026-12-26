@@ -1,0 +1,11 @@
+# Profile signin: the API's one way out in a deployment. Google's token address, nothing else.
+version: v1
+services: []
+global_deny_list:
+  - metadata.google.internal
+default:
+  name: checkoutlens-signin
+  project: checkoutlens
+  action: enforce
+  allowed_domains:
+    - oauth2.googleapis.com

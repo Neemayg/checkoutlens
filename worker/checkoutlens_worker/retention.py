@@ -50,6 +50,17 @@ def scrub_expired_text(conn: psycopg.Connection[Any]) -> int:
     return len(runs)
 
 
+# Pasted bills and sign-in sessions (migration 0012). The worker's role can see only the date.
+SQL_EXPIRE_BILLS = "DELETE FROM bill_checks WHERE expires_at < now()"
+SQL_EXPIRE_SESSIONS = "DELETE FROM sessions WHERE expires_at < now()"
+
+
+def expire_accounts_data(conn: psycopg.Connection[Any]) -> tuple[int, int]:
+    """Delete expired bills and sessions. Returns how many of each."""
+    with conn.transaction():
+        return (conn.execute(SQL_EXPIRE_BILLS).rowcount, conn.execute(SQL_EXPIRE_SESSIONS).rowcount)
+
+
 def cleanup_orphans(conn: psycopg.Connection[Any], root: Path, min_age_s: float = 0) -> int:
     """Remove attempt directories that hold no committed run's files. Directories touched in
     the last `min_age_s` seconds are left alone, so another worker's in-progress attempt that

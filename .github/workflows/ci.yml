@@ -76,24 +76,24 @@ jobs:
         with:
           persist-credentials: false
       # Build each project image and scan it for known HIGH/CRITICAL vulnerabilities that have a
-      # fix available. Scanner version is pinned by tag; pinning by digest is a deployment gate
-      # (a digest cannot be checked from the development workspace).
+      # fix available, and the public-facing Caddy image. The scanner is pinned by digest.
       - name: Build images
         run: |
           docker build -f docker/api.Dockerfile -t cl-scan/api .
           docker build -f docker/runner.Dockerfile -t cl-scan/worker .
           docker build -f docker/browser.Dockerfile -t cl-scan/browser .
           docker build -f docker/patternlab.Dockerfile -t cl-scan/patternlab .
+          docker build -f docker/edge.Dockerfile -t cl-scan/edge .
       - name: Trivy scan
         run: |
           mkdir -p trivy-out
-          for i in api worker browser patternlab; do
+          for i in api worker browser patternlab edge; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-              -v "$PWD/trivy-out:/out" ghcr.io/aquasecurity/trivy:0.58.1 image \
+              -v "$PWD/trivy-out:/out" ghcr.io/aquasecurity/trivy:0.58.1@sha256:ab70a02200597efa04748f210f793936eb647cbcdb0ea69cc30b226d6f5a22c7 image \
               --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --no-progress \
               --format json --output "/out/$i.json" "cl-scan/$i"
           done
-          python3 scripts/trivy_summary.py trivy-out
+          python3 scripts/trivy_summary.py trivy-out api worker browser patternlab edge
 
   secret-scan:
     runs-on: ubuntu-latest
@@ -155,3 +155,13 @@ jobs:
           bash scripts/demo.sh stop
       - name: Stand-alone Chromium sandbox check (the one people run on their own machine)
         run: bash scripts/check_browser_sandbox.sh
+
+  docker-edge:
+    runs-on: ubuntu-latest
+    needs: python
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803  # v6 (node24)
+        with:
+          persist-credentials: false
+      - name: The deployment files, started on this throwaway machine only (TLS, headers, limits, logs)
+        run: bash scripts/edge_smoke.sh

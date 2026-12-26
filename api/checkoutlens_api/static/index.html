@@ -5,19 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <title>CheckoutLens</title>
+  <meta name="description" content="Paste the bill from any shop before you pay. CheckoutLens marks what was added and checks the total.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/shrikhand.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="record.css">
+  <script src="theme.js"></script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <a class="skip" id="skip" href="#main">Skip to main content</a>
-  <header class="bar">
-    <a class="brand" href="#/">CheckoutLens</a>
-    <nav class="bar-nav" id="nav" aria-label="Main" hidden>
-      <a href="#/">Check a shop</a>
-      <a href="#/checks">Past checks</a>
-      <a href="#/accuracy">How accurate is it?</a>
-      <button type="button" class="link" id="sign-out">Sign out</button>
-    </nav>
+  <header class="bar" id="bar">
+    <a class="brand" id="brand" href="#/"><span>CheckoutLens</span></a>
+    <nav class="bar-nav" id="nav" aria-label="Main"></nav>
   </header>
   <main id="main" tabindex="-1"></main>
   <footer class="foot"><p id="disclaimer">Technical observations and evidence only. Not legal advice. Not an audit certificate or a determination of regulatory compliance. Findings are signals requiring human review.</p></footer>
