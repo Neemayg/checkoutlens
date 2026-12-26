@@ -4,6 +4,7 @@ Runs without Docker. `scripts/stack_isolation.sh` proves the same things against
 stack in CI; this catches a bad edit before anything is built.
 """
 
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 from typing import Any
 
@@ -118,6 +119,18 @@ def test_api_has_no_internet_route_in_the_deployment_overlay() -> None:
     routable = {n for n, d in cfg["networks"].items() if not d.get("internal")}
     users = {name for name, svc in cfg["services"].items() if routable & _nets(svc)}
     assert "api" not in users and "worker" not in users and "browser" not in users
+
+
+def test_nothing_else_can_take_the_edges_fixed_address() -> None:
+    """Docker hands out addresses from the bottom of the subnet. The API starts first, so without
+    a separate range it took the edge's address and the edge could not start."""
+    cfg = _load(*BASE, "deploy/docker-compose.prod.yml")
+    pool = cfg["networks"]["edge_net"]["ipam"]["config"][0]
+    edge = ip_address(cfg["services"]["edge"]["networks"]["edge_net"]["ipv4_address"])
+    assert edge in ip_network(pool["subnet"])
+    assert edge not in ip_network(pool["ip_range"])
+    trusted = cfg["services"]["api"]["environment"]["CL_TRUSTED_PROXIES"]
+    assert ip_network(trusted) == ip_network(f"{edge}/32")
 
 
 def test_the_deployment_signs_in_through_a_proxy_of_its_own() -> None:

@@ -83,7 +83,8 @@ networks:
   edge_net:
     internal: true
     ipam:
-      config: [{subnet: 172.30.10.0/24}]
+      # Everyone else gets an address from the upper half, so nothing can take the edge's.
+      config: [{subnet: 172.30.10.0/24, ip_range: 172.30.10.128/25}]
   signin_net:
     internal: true               # the API and its sign-in proxy only
   signin_out: {}                 # that proxy's way out

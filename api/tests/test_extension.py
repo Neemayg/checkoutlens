@@ -6,6 +6,7 @@ Chrome gives an extension access to a tab when a person presses its toolbar butt
 cannot press that button. So the copy tested here is also allowed to read 127.0.0.1, and its panel
 is opened in a tab. `test_what_the_shipped_button_may_do` checks the real permissions."""
 
+import hashlib
 import json
 import re
 import shutil
@@ -15,7 +16,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import pytest
-from playwright.sync_api import Browser, BrowserContext, Page
+from playwright.sync_api import Browser, BrowserContext, Error, Page
 from test_p6_api import seeded  # noqa: F401
 from test_people_api import Google
 from test_people_ui import _say_yes, site  # noqa: F401
@@ -74,9 +75,22 @@ def chrome(browser: Browser, site: tuple[str, Google], tmp_path: Path,  # noqa: 
         args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}"])
     asked: list[str] = []
     ctx.on("request", lambda r: asked.append(r.url))
-    worker = ctx.service_workers[0] if ctx.service_workers else \
-        ctx.wait_for_event("serviceworker")
-    yield ctx, urlsplit(worker.url).netloc, asked
+    # Chrome names an unpacked extension after its folder. Waiting for its background worker to
+    # announce itself instead is unreliable: the worker can start, and stop, before we listen.
+    name = hashlib.sha256(str(ext.resolve()).encode()).hexdigest()[:32]
+    ext_id = "".join(chr(ord("a") + int(c, 16)) for c in name)
+    page = ctx.new_page()
+    for _ in range(100):
+        try:
+            page.goto(f"chrome-extension://{ext_id}/popup.html")
+            break
+        except Error:                               # not loaded yet
+            page.wait_for_timeout(200)
+    else:
+        raise AssertionError("Chrome did not load the extension")
+    page.close()
+    asked.clear()
+    yield ctx, ext_id, asked
     ctx.close()
 
 
